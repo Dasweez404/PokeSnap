@@ -244,7 +244,8 @@ function animate(old, changes, ev) {
     if (n.isConnected) continue;
     const gone = view.s.players.flatMap(pl => pl.det).find(c => c.u === u);
     const tossed = !gone && view.s.players.flatMap(pl => pl.disc).find(c => c.u === u);
-    const id = (gone || tossed)?.id;
+    if (!gone && !tossed) continue;          // parti ailleurs (main, pioche) : ni éclats ni annonce
+    const id = (gone || tossed).id;
     const ghost = n.cloneNode(true);
     ghost.classList.add('ghost-card');
     Object.assign(ghost.style, {left:from.x - from.ow / 2 + 'px', top:from.y - from.ow * .7 + 'px', width:from.ow + 'px'});
@@ -404,7 +405,9 @@ async function showLane(g, i, ev) {
 
 async function endTurn() {
   busy = true; selected = null; megaMode = false;
-  draw(game);                              // boutons verrouillés dès le premier instant
+  // copie de l'état d'avant le tour : l'écran part de là, la partie réelle avance d'un coup
+  const before = game.clone();
+  draw(before);                            // boutons verrouillés dès le premier instant
   const token = run, bot = Bot.plan(game, 1, level);   // le bot ne voit pas vos cartes en attente
   const frames = [];
   const moves = staged.slice(), mega = megaPick;
@@ -415,7 +418,7 @@ async function endTurn() {
   for (const m of moves) { const n = nodes.get(m.u); await flip(n, () => n.classList.add('facedown'), '#59d4ff'); }
   // l'adversaire pose à son tour ses cartes, de dos : on les voit avant la révélation
   if (token !== run) return;
-  let prev = view;
+  let prev = before;
   for (const m of bot.plays) { foeStaged.push(m); draw(prev); FX.sound('drop'); await FX.wait(260); }
   if (bot.plays.length || moves.length) await FX.wait(650);
   for (const {ev, state} of frames) {
