@@ -13,10 +13,12 @@
 <body>
 <header>
   <button class="brand" data-go="home"><span class="lens"></span><h1>PokéTriade<small id="sub">Duel de cartes</small></h1></button>
-  <button class="ghost" id="theme" aria-label="Changer de thème">🌓</button>
+  <span><button class="ghost" id="mute" aria-label="Activer ou couper le son">🔊</button> <button class="ghost" id="theme" aria-label="Changer de thème">🌓</button></span>
 </header>
 <main id="app"></main>
 <div id="modal" hidden></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="banner" aria-hidden="true"></div>
 <div id="toast" aria-live="polite"></div>
 <script src="js/data.js"></script>
 <script src="js/specs.js"></script>
@@ -24,6 +26,9 @@
 <script src="js/rules.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/bot.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/trainers.js"></script>
+<script src="js/menu.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

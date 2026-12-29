@@ -25,7 +25,11 @@ Sont incluses les espèces sans évolution suivante (chaque branche compte) ains
 | `js/rules.js` | formes, lieux, coûts et PC |
 | `js/engine.js` | déroulement d'une partie |
 | `js/bot.js` | adversaire et decks aléatoires |
-| `js/ui.js`, `css/style.css` | interface |
+| `js/ui.js` | partie : glisser-déposer, appui long, révélations |
+| `js/menu.js` | accueil, decks, options |
+| `js/fx.js` | particules, textes flottants, sons |
+| `js/trainers.js` | les trois dresseurs adverses (dessins originaux) |
+| `css/style.css` | habillage et animations |
 | `js/data.js` | généré par `python3 tools/build-data.py` |
 
 ## Tests

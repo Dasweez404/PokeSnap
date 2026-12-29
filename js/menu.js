@@ -1,0 +1,229 @@
+// Menus : accueil, collection et decks, options, règles.
+(() => {
+'use strict';
+const {CARDS, TYPES, A, Bot, textOf} = PT;
+const MAX_DECKS = 6, SIZE = 12;
+
+PT.Menu = ui => {
+  const {$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, ART, SPRING} = ui;
+  const valid = ids => [...new Set(ids)].filter(id => CARDS[id]).slice(0, SIZE);
+  let decks = store.get('decks', null) || [{name:'Mon deck', ids:store.get('deck', [])}];
+  decks = decks.map(d => ({name:String(d.name), ids:valid(d.ids || [])}));
+  if (!decks.length) decks = [{name:'Mon deck', ids:[]}];
+  let active = Math.min(store.get('active', 0), decks.length - 1);
+  const deck = () => decks[active];
+  const save = () => { store.set('decks', decks); store.set('active', active); };
+  const filter = {q:'', types:new Set(), costs:new Set(), gen:'', tag:'', sort:'num', desc:false};
+  let limit = 60, watcher;
+
+  // ---------- accueil ----------
+  function home() {
+    $('#sub').textContent = 'Duel de cartes';
+    const ids = deck().ids.length >= 5 ? deck().ids : DEX.map(r => r[0]);
+    const fan = ids.slice().sort(() => Math.random() - .5).slice(0, 5);
+    const stats = store.get('stats', {win:0, lose:0, draw:0, streak:0});
+    const ready = deck().ids.length === SIZE;
+    screen(`<div class="home">
+      <section class="hero"><div class="rays"></div><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 2}`})).join('')}</div></section>
+      <button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${Trainers.LIST[ui.level()].name}</small></button>
+      <h2>Ton adversaire</h2>
+      <div class="rivals">${Object.entries(Trainers.LIST).map(([k, t]) => `<button class="rival ${k === ui.level() ? 'on' : ''}" data-level="${k}" aria-pressed="${k === ui.level()}">
+        ${Trainers.svg(k, k === ui.level() ? 'happy' : 'idle')}<b>${t.name}</b><small>${k}</small></button>`).join('')}</div>
+      <h2>Ton deck</h2>
+      <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt ✓' : deck().ids.length + '/12'}</span></span>
+        <span class="minis">${Array.from({length:SIZE}, (_, i) => deck().ids[i] ? `<img src="${ART(deck().ids[i])}" alt="" loading="lazy">` : '<u></u>').join('')}</span>
+        ${ready ? '' : '<small>Deck incomplet : un deck aléatoire sera utilisé.</small>'}</button>
+      <nav class="tiles"><button data-go="deck"><i>🎴</i>Collection<small>${DEX.length} cartes</small></button>
+        <button data-go="options"><i>⚙️</i>Options<small>son, vitesse</small></button>
+        <button data-go="rules"><i>📖</i>Règles<small>2 minutes</small></button></nav>
+      <p class="record">🏆 ${stats.win} victoires · 💀 ${stats.lose} défaites · 🔥 série de ${stats.streak}</p></div>`);
+  }
+
+  function rules() {
+    sheet(`<h3>Règles</h3>
+    <p>6 tours, 3 lieux (révélés aux tours 1 à 3). Au tour N vous avez N Énergie et vous piochez 1 carte.</p>
+    <p>Faites glisser une carte sur un lieu. Maintenez le doigt sur une carte ou un lieu pour lire son effet.</p>
+    <p>Les deux camps jouent en même temps ; le camp en tête révèle en premier. Après le tour 6, gagnez 2 lieux sur 3. En cas d'égalité, le total de PC départage.</p>
+    <p><b>Méga-Évolution :</b> une par partie, sur un de vos Pokémon.</p>
+    <p><b>☠️ Poison :</b> -1 PC par tour (Poison et Acier immunisés).<br><b>🔥 Brûlure :</b> -2 PC (Feu immunisé).<br><b>💤 Sommeil :</b> aucun talent (arrivée, aura, fin de tour) jusqu'à la fin du tour suivant.</p>
+    <div class="row"><button class="btn primary" data-close>Compris</button></div>`);
+  }
+
+  // ---------- options ----------
+  const choice = (key, current, list) => `<div class="seg">${list.map(([v, label]) => `<button data-opt="${key}" data-val="${v}" class="${String(current) === String(v) ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+  function options() {
+    $('#sub').textContent = 'Options';
+    screen(`<div class="panel"><button class="btn back" data-go="home">‹ Accueil</button>
+      <div class="opt"><b>Sons</b>${choice('muted', FX.muted, [[false, 'Activés'], [true, 'Coupés']])}</div>
+      <div class="opt"><b>Vibrations</b>${choice('novib', FX.novib, [[false, 'Oui'], [true, 'Non']])}</div>
+      <div class="opt"><b>Vitesse des animations</b>${choice('speed', FX.speed, [[1, 'Normale'], [1.6, 'Rapide'], [2.6, 'Éclair']])}</div>
+      <div class="opt"><b>Effets visuels</b>${choice('low', FX.low, [[false, 'Complets'], [true, 'Légers']])}</div>
+      <div class="opt"><b>Thème</b>${choice('dark', document.documentElement.dataset.theme === 'dark', [[false, 'Clair'], [true, 'Sombre']])}</div>
+      <button class="btn" data-go="resetstats">Remettre les statistiques à zéro</button></div>`);
+  }
+  function setOption(key, val) {
+    const v = val === 'true' ? true : val === 'false' ? false : +val;
+    if (key === 'dark') document.documentElement.dataset.theme = v ? 'dark' : '';
+    else FX[key] = v;
+    store.set(key, v);
+    document.querySelectorAll(`[data-opt="${key}"]`).forEach(b => b.classList.toggle('on', b.dataset.val === val));
+    $('#mute').textContent = FX.muted ? '🔇' : '🔊';
+    FX.sound('pick'); if (key === 'novib') FX.buzz(40);
+  }
+
+  // ---------- collection et decks ----------
+  const norm = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const index = new Map();   // texte cherchable par carte, calculé une fois
+  const haystack = c => {
+    if (!index.has(c.id)) index.set(c.id, norm([c.name, c.id, A[c.id].name, ...c.types.map(t => TYPES[t][0]), ...textOf(c.id).map(l => l.text),
+      c.form ? c.form.text : '', c.megas.length ? 'méga' : ''].join(' ')));
+    return index.get(c.id);
+  };
+  const SORTS = {num:['Numéro', c => c.id, null], name:['Nom', c => c.name, null], cost:['Coût', c => c.cost, c => 'Coût ' + c.cost],
+    power:['PC', c => c.power, c => c.power + ' PC'], type:['Type', c => c.types[0], c => TYPES[c.types[0]][0]], gen:['Génération', c => c.gen, c => 'Génération ' + c.gen]};
+  const TAGS = {'':'Toutes', deck:'Dans le deck', mega:'Méga possible', form:'Formes', leg:'Légendaires et fabuleux', arrive:'Effet d\'arrivée', talent:'Talent permanent', ko:'Effet de K.O.'};
+  function matches() {
+    const words = norm(filter.q).split(/\s+/).filter(Boolean);
+    const tag = {'':() => true, deck:c => deck().ids.includes(c.id), mega:c => c.megas.length, form:c => c.form || c.id === 351, leg:c => c.legend,
+      arrive:c => A[c.id].arrive, talent:c => textOf(c.id).some(l => l.when === 'Talent'), ko:c => A[c.id].ko}[filter.tag];
+    const key = SORTS[filter.sort][1], dir = filter.desc ? -1 : 1;
+    return Object.values(CARDS).filter(c => words.every(w => haystack(c).includes(w)) && tag(c) &&
+      (!filter.types.size || c.types.some(t => filter.types.has(t))) && (!filter.costs.size || filter.costs.has(c.cost)) && (!filter.gen || c.gen === +filter.gen))
+      .sort((a, b) => dir * (typeof key(a) === 'string' ? key(a).localeCompare(key(b), 'fr') : key(a) - key(b)) || a.cost - b.cost || a.id - b.id);
+  }
+  function collection() {
+    $('#sub').textContent = 'Collection et decks';
+    const opt = (v, l, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`;
+    screen(`<div class="deckbar" id="deckbar"></div>
+      <div class="toolbar"><div class="searchrow"><input id="f-q" type="search" placeholder="🔍 Nom, type, effet (ex. brûle, pioche)" value="${esc(filter.q)}"></div>
+        <div class="searchrow"><select id="f-sort" aria-label="Trier par">${Object.entries(SORTS).map(([k, s]) => opt(k, 'Tri : ' + s[0], filter.sort)).join('')}</select>
+          <button class="btn" data-go="dir" aria-label="Inverser l'ordre">${filter.desc ? '↓' : '↑'}</button>
+          <select id="f-tag" aria-label="Catégorie">${Object.entries(TAGS).map(([k, l]) => opt(k, l, filter.tag)).join('')}</select>
+          <select id="f-gen" aria-label="Génération">${opt('', 'Gén.', filter.gen)}${[1,2,3,4,5,6,7,8,9].map(n => opt(n, 'Gén. ' + n, filter.gen)).join('')}</select></div>
+        <div class="chips">${[1,2,3,4,5,6].map(n => `<button class="chip cost ${filter.costs.has(n) ? 'on' : ''}" data-cost="${n}" aria-label="Coût ${n}">${n}</button>`).join('')}</div>
+        <div class="chips scroll">${Object.entries(TYPES).map(([k, t]) => `<button class="chip ${filter.types.has(+k) ? 'on' : ''}" style="--c:${t[1]}" data-type="${k}">${t[0]}</button>`).join('')}</div>
+        <div class="count"><span id="count"></span><button class="link" data-go="resetfilters">Effacer les filtres</button></div></div>
+      <div class="grid" id="grid"></div><div id="more"></div>`);
+    deckbar(); grid();
+  }
+  function deckbar(added) {
+    const d = deck(), ids = d.ids.slice().sort((a, b) => CARDS[a].cost - CARDS[b].cost);
+    const curve = [1,2,3,4,5,6].map(n => ids.filter(id => CARDS[id].cost === n).length), top = Math.max(1, ...curve);
+    const avg = ids.length ? (ids.reduce((s, id) => s + CARDS[id].cost, 0) / ids.length).toFixed(1) : '0';
+    $('#deckbar').innerHTML = `<div class="decktabs">${decks.map((x, i) => `<button class="${i === active ? 'on' : ''}" data-deck="${i}">${esc(x.name)}</button>`).join('')}
+        ${decks.length < MAX_DECKS ? '<button data-go="newdeck" aria-label="Nouveau deck">＋</button>' : ''}</div>
+      <div class="slots">${ids.map(id => cardHTML(id, {attr:`data-rm="${id}"`})).join('')}${'<div class="empty"></div>'.repeat(SIZE - ids.length)}</div>
+      <div class="deckinfo"><div class="curve" title="Répartition des coûts">${curve.map((n, i) => `<span><i style="height:${n / top * 100}%"></i><small>${i + 1}</small></span>`).join('')}</div>
+        <div class="nums"><b>${ids.length}/12</b><small>coût moyen ${avg}<br>${ids.filter(id => CARDS[id].megas.length).length} méga possibles</small></div>
+        <button class="btn primary ${ids.length === SIZE ? 'pulse' : ''}" data-go="play" ${ids.length === SIZE ? '' : 'disabled'}>Jouer</button></div>
+      <div class="deckactions"><button data-go="complete" ${ids.length === SIZE ? 'disabled' : ''}>✨ Compléter</button><button data-go="random">🎲 Aléatoire</button>
+        <button data-go="rename">✏️ Renommer</button><button data-go="clear">🧹 Vider</button>${decks.length > 1 ? '<button data-go="deletedeck">🗑️</button>' : ''}</div>`;
+    $('#deckbar').querySelectorAll('[data-rm]').forEach((c, i) => {
+      if (added === 'all' || +c.dataset.rm === added)
+        c.animate([{transform:'scale(1.7) rotate(9deg)', opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(380), delay:added === 'all' ? FX.ms(i * 45) : 0, easing:SPRING, fill:'backwards'});
+    });
+  }
+  const tile = (c, i) => {
+    const inDeck = deck().ids.includes(c.id);
+    return `<div class="tile ${inDeck ? 'picked' : ''} ${i < 24 ? 'in' : ''}" style="--d:${i * 16}ms">${cardHTML(c.id, {attr:`data-id="${c.id}"`})}
+      <button class="quick" data-toggle="${c.id}" aria-label="${inDeck ? 'Retirer' : 'Ajouter'} ${esc(c.name)}">${inDeck ? '✓' : '+'}</button></div>`;
+  };
+  function grid(keep) {
+    const list = matches(), group = SORTS[filter.sort][2];
+    if (!keep) limit = 60;
+    let last = null, html = '';
+    list.slice(0, limit).forEach((c, i) => {
+      if (group && group(c) !== last) { last = group(c); html += `<h3 class="group">${last}<small>${list.filter(x => group(x) === last).length}</small></h3>`; }
+      html += tile(c, keep ? 99 : i);
+    });
+    $('#grid').innerHTML = html || '<p class="none">Aucun Pokémon ne correspond.</p>';
+    $('#count').textContent = `${list.length} carte${list.length > 1 ? 's' : ''}`;
+    watcher?.disconnect();
+    if (list.length > limit) {                 // la suite se charge en approchant du bas
+      watcher = new IntersectionObserver(es => { if (es[0].isIntersecting && $('#grid')) { limit += 60; grid(true); } }, {rootMargin:'600px'});
+      watcher.observe($('#more'));
+    }
+  }
+  function mark() {
+    $('#grid').querySelectorAll('.tile').forEach(t => {
+      const b = t.querySelector('.quick'), on = deck().ids.includes(+b.dataset.toggle);
+      t.classList.toggle('picked', on); b.textContent = on ? '✓' : '+';
+    });
+  }
+  function toggle(id, from) {
+    const d = deck();
+    if (d.ids.includes(id)) { d.ids = d.ids.filter(x => x !== id); save(); deckbar(); mark(); return FX.sound('pick'); }
+    if (d.ids.length >= SIZE) { FX.sound('no'); ui.toast('Deck complet : retirez d\'abord une carte.'); return; }
+    const src = from && FX.center(from);
+    d.ids.push(id); save(); deckbar(); mark(); FX.sound('drop'); FX.buzz(15);
+    const slot = $(`#deckbar [data-rm="${id}"]`);
+    if (!src || !slot) return;
+    const to = FX.center(slot);             // la carte vole de la grille jusqu'à son emplacement
+    slot.animate([{transform:`translate(${src.x - to.x}px,${src.y - to.y}px) scale(${src.w / to.w}) rotate(12deg)`, zIndex:30}, {transform:'none', zIndex:30}], {duration:FX.ms(430), easing:SPRING});
+    setTimeout(() => { FX.ring(to.x, to.y, '#ffd84d', to.w); FX.burst(to.x, to.y, '#ffd84d', 10); }, FX.ms(330));
+    if (d.ids.length === SIZE) setTimeout(() => { FX.sound('win'); ui.toast('Deck prêt !'); }, FX.ms(420));
+  }
+  function setIds(ids, added) { deck().ids = valid(ids); save(); deckbar(added); mark(); }
+  function complete() {
+    const ids = deck().ids.slice();
+    for (let tries = 0; ids.length < SIZE && tries < 20; tries++)
+      for (const id of Bot.buildDeck()) if (ids.length < SIZE && !ids.includes(id)) ids.push(id);
+    setIds(ids, 'all'); FX.sound('up');
+  }
+  function rename() {
+    sheet(`<h3>Nom du deck</h3><input id="deckname" maxlength="18" value="${esc(deck().name)}"><div class="row"><button class="btn primary" data-go="savename">Valider</button><button class="btn" data-close>Annuler</button></div>`);
+    $('#deckname').select();
+  }
+
+  // ---------- clics et saisies ----------
+  function click(d, t) {
+    if (d.opt) return setOption(d.opt, d.val), true;
+    if (d.level) {
+      ui.setLevel(d.level); FX.sound('pick');
+      document.querySelectorAll('.rival').forEach(r => { const on = r.dataset.level === d.level; r.classList.toggle('on', on); r.setAttribute('aria-pressed', on); r.querySelector('svg').outerHTML = Trainers.svg(r.dataset.level, on ? 'happy' : 'idle'); });
+      $('.playbtn small').textContent = 'contre ' + Trainers.LIST[d.level].name;
+      return true;
+    }
+    if (d.peek) return details(+d.peek), true;
+    if (d.deck !== undefined) { active = +d.deck; save(); deckbar('all'); grid(); FX.sound('pick'); return true; }
+    if (d.rm) return toggle(+d.rm), true;
+    if (d.toggle) { const from = modal() ? null : t.closest('.tile'); closeModal(); return toggle(+d.toggle, from), true; }
+    if (d.id) {
+      const id = +d.id, has = deck().ids.includes(id);
+      return details(id, {buttons:`<button class="btn primary" data-toggle="${id}" ${!has && deck().ids.length >= SIZE ? 'disabled' : ''}>${has ? 'Retirer du deck' : 'Ajouter au deck'}</button>`}), true;
+    }
+    if (d.cost || d.type) {
+      const set = d.cost ? filter.costs : filter.types, v = +(d.cost || d.type);
+      set.has(v) ? set.delete(v) : set.add(v);
+      t.classList.toggle('on', set.has(v)); grid(); FX.sound('pick'); return true;
+    }
+    const go = {
+      home, deck:collection, options, rules,
+      random:() => { setIds(Bot.buildDeck(), 'all'); FX.sound('up'); }, clear:() => setIds([]), complete, rename,
+      savename:() => { deck().name = $('#deckname').value.trim().slice(0, 18) || deck().name; save(); closeModal(); deckbar(); },
+      newdeck:() => { decks.push({name:'Deck ' + (decks.length + 1), ids:[]}); active = decks.length - 1; save(); deckbar(); grid(); FX.sound('up'); },
+      deletedeck:() => sheet(`<h3>Supprimer « ${esc(deck().name)} » ?</h3><div class="row"><button class="btn primary" data-go="confirmdelete">Supprimer</button><button class="btn" data-close>Annuler</button></div>`),
+      confirmdelete:() => { decks.splice(active, 1); active = Math.max(0, active - 1); save(); closeModal(); deckbar('all'); grid(); },
+      dir:() => { filter.desc = !filter.desc; t.textContent = filter.desc ? '↓' : '↑'; grid(); },
+      resetfilters:() => { Object.assign(filter, {q:'', gen:'', tag:''}); filter.types.clear(); filter.costs.clear(); collection(); },
+      resetstats:() => { store.set('stats', {win:0, lose:0, draw:0, streak:0}); ui.toast('Statistiques remises à zéro.'); },
+    }[d.go];
+    if (!go) return false;
+    if (['home','deck','options'].includes(d.go)) { closeModal(); FX.sound('pick'); }
+    go();
+    return true;
+  }
+  const modal = () => !$('#modal').hidden;
+  function input(e) {
+    const k = e.target.id?.startsWith('f-') && e.target.id.slice(2);
+    if (k) { filter[k] = e.target.value; grid(); }
+  }
+  function record(winner) {
+    const s = store.get('stats', {win:0, lose:0, draw:0, streak:0});
+    s[winner === 0 ? 'win' : winner === 1 ? 'lose' : 'draw']++;
+    s.streak = winner === 0 ? s.streak + 1 : 0;
+    store.set('stats', s);
+  }
+  return {home, click, input, record, deckIds:() => deck().ids};
+};
+})();

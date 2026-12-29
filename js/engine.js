@@ -22,6 +22,9 @@ class Game {
     return new Game(s);
   }
 
+  // L'interface pose `hook` pour rejouer le tour étape par étape ; les copies du bot n'en ont pas.
+  emit(type, data = {}) { if (this.hook) this.hook({type, ...data}, JSON.parse(JSON.stringify(this.s))); }
+
   // ---- outils ----
   rand() { let x = this.s.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.s.seed = x >>> 0; return this.s.seed / 4294967296; }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -160,8 +163,10 @@ class Game {
       lane.open = true;
       const l = LOCS[lane.loc];
       this.say(`${l.emoji} Lieu révélé : ${l.name}.`);
+      this.emit('reveal', {lane:s.turn - 1});
     }
     s.players.forEach((pl, p) => { pl.energy = s.turn + pl.next; pl.next = 0; this.draw(p, 1); });
+    this.emit('turn', {turn:s.turn});
   }
   order() {
     let lanes = 0, pts = 0;
@@ -180,6 +185,7 @@ class Game {
     this.cure(c);
     c.mega = form;
     this.say(`🧬 ${form.name} ! Méga-Évolution (+${MEGA_BONUS} PC).`);
+    this.emit('mega', {u:c.u, lane:c.lane});
     return true;
   }
   playCard(p, u, i) {
@@ -193,9 +199,10 @@ class Game {
     this.place(c, p, i);
     this.say(`${p ? '🔴' : '🔵'} ${CARDS[c.id].name} arrive (${this.loc(i)?.name ?? 'lieu inconnu'}).`);
     const l = this.loc(i);
-    if (l?.enter) l.enter(this, c, i);
+    this.emit('play', {u:c.u, p, lane:i});
+    if (l?.enter) { l.enter(this, c, i); this.emit('loc', {lane:i}); }
     const ab = this.ability(c);
-    if (ab.arrive && c.lane >= 0 && !this.muted(c)) ab.arrive(this, c);
+    if (ab.arrive && c.lane >= 0 && !this.muted(c)) { const from = c.lane; ab.arrive(this, c); this.emit('ability', {u:c.u, lane:from}); }
     return true;
   }
   endTurn(plans, order = this.order()) {
@@ -207,13 +214,14 @@ class Game {
     }
     for (const p of order) for (const c of this.board(p).slice()) {
       const ab = this.ability(c);
-      if (ab.end && c.lane >= 0 && !this.muted(c)) ab.end(this, c);
+      if (ab.end && c.lane >= 0 && !this.muted(c)) { ab.end(this, c); this.emit('ability', {u:c.u, lane:c.lane}); }
     }
-    for (let i = 0; i < 3; i++) this.loc(i)?.end?.(this, i);
+    for (let i = 0; i < 3; i++) if (this.loc(i)?.end) { this.loc(i).end(this, i); this.emit('loc', {lane:i}); }
     for (const c of this.board(0).concat(this.board(1))) {
       if (c.st.poison) c.mod--;
       if (c.st.sleep && !--c.st.sleep) delete c.st.sleep;
     }
+    this.emit('tick');
     if (this.s.sim) return;              // simulation du bot : ni pioche, ni lieu révélé, ni verdict
     if (this.s.turn >= TURNS) this.finish(); else this.startTurn();
   }
@@ -227,6 +235,7 @@ class Game {
     }
     s.over = true;
     s.winner = won[0] !== won[1] ? +(won[1] > won[0]) : pts[0] !== pts[1] ? +(pts[1] > pts[0]) : -1;
+    this.emit('end');
   }
 }
 PT.Game = Game;
