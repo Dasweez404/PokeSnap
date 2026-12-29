@@ -183,11 +183,10 @@ const canDrop = (c, i) => game.cost(c) <= energyLeft() && game.canPlay(0, c, i, 
 
 function skeleton() {
   app.innerHTML = `<div class="table">
-    <div class="foe"><button class="ib" data-go="pause" aria-label="Pause et options">${icon('pause')}</button>
-      <button class="avatar" id="avatar" data-go="taunt" aria-label="${foe.name}"></button>
-      <div class="who"><b>${foe.name}</b><div class="foehand" id="foehand"></div><span id="foeinfo"></span></div>
+    <div class="foe"><div class="plate meid"><img src="${ART(menu.profile().partner)}" alt=""><b>${esc(menu.profile().name)}</b></div>
       <div class="clock"><span class="turn" id="turn"></span><span class="pips" id="pips">${'<i></i>'.repeat(PT.TURNS)}</span></div>
-      <button class="ib" data-go="speed" id="speed" aria-label="Vitesse des animations"></button></div>
+      <div class="plate them"><button class="avatar" id="avatar" data-go="taunt" aria-label="${foe.name}"></button>
+        <div class="who"><b>${foe.name}</b><div class="foehand" id="foehand"></div><span id="foeinfo"></span></div></div></div>
     <div class="bubble" id="bubble"></div>
     <div class="lostlink">Adversaire hors ligne, reconnexion…</div>
     <div class="board">${[0,1,2].map(i => `<div class="lane">
@@ -197,8 +196,9 @@ function skeleton() {
       <div class="cards mine" id="bot${i}" data-lane="${i}"></div></div>`).join('')}</div>
     <div class="me"><div class="hand" id="hand"></div>
       <div class="hintrow"><span class="lanesmeter" id="meter" title="Lieux : qui mène"></span><span class="hint" id="hint"></span>
-        <button class="journal" data-go="log">${icon('log')}<span id="deckcount"></span></button></div>
-      <div class="actions"><div class="energy" id="energy"><b><s class="bolt"></s><span></span></b><span class="orbs"></span></div>
+        <button class="journal" data-go="log">${icon('log')}<span id="deckcount"></span></button>
+        <button class="ib" data-go="speed" id="speed" aria-label="Vitesse des animations"></button></div>
+      <div class="actions"><button class="ib" data-go="pause" aria-label="Pause et options">${icon('pause')}</button><div class="energy" id="energy"><b><s class="bolt"></s><span></span></b><span class="orbs"></span></div>
         <button class="ib" data-go="undo" id="undo" aria-label="Reprendre les cartes posées">${icon('undo')}</button>
         <button class="btn gold" data-go="mega" id="megabtn"></button><button class="btn primary" data-go="end" id="endbtn"></button></div></div></div>`;
 }
@@ -556,7 +556,7 @@ async function versus(surprise) {
   const n = el(`<div class="vs">
     <div class="half them" style="--c:${surprise ? '#8a93a8' : Trainers.color(foe)}">${surprise ? '' : vsCard(foe)}</div>
     <strong>VS</strong>
-    <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(mode === 'league' ? 'Deck d\'aventure' : mode === 'lesson' ? 'Deck d\'entraînement' : menu.deckName())}</small></div></div></div>`);
+    <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(mode === 'league' ? 'Deck d\'aventure' : mode === 'lesson' ? 'Deck d\'entraînement' : menu.deckName())}</small></div></div><h3 class="vs-title">${mode === 'league' ? 'Ligue Pokémon' : mode === 'lesson' ? 'Partie guidée' : online ? 'Duel en ligne' : 'Combat'}</h3></div>`);
   document.body.append(n);
   const [them, vs, us] = n.children, move = (node, from, delay = 0) => node.animate([{transform:from, opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(420), delay:FX.ms(delay), easing:SPRING, fill:'backwards'});
   move(them, 'translateX(-100%)'); move(us, 'translateX(100%)', 90); move(vs, 'scale(4) rotate(-30deg)', 330);
