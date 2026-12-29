@@ -89,14 +89,17 @@ class Game {
     const ab = this.ability(c);
     if (ab.self && !this.muted(c)) {
       const k = 's' + c.u;
-      if (!this.busy.has(k)) { this.busy.add(k); try { v += ab.self(this, c); } finally { this.busy.delete(k); } }
+      if (!this.busy.has(k)) { this.busy.add(k); try { v += ab.self(this, c) * this.amp(c); } finally { this.busy.delete(k); } }
     }
     for (const src of this.board(0).concat(this.board(1))) {
       const a = this.ability(src);
-      if (a.aura && src !== c && !this.muted(src)) v += a.aura(this, src, c);
+      if (a.aura && src !== c && !this.muted(src)) v += a.aura(this, src, c) * this.amp(src);
     }
     return v;
   }
+  // « amplificateur » : un autre Pokémon de son côté double les effets continus de `c`
+  amplifier(c) { return c.lane < 0 ? undefined : this.side(c.p, c.lane).find(x => x !== c && this.ability(x).ampli && !this.muted(x)); }
+  amp(c) { return this.amplifier(c) ? 2 : 1; }
   // Détail des PC pour le joueur : [origine, valeur]. Même calcul que power(), ligne par ligne.
   explain(c) {
     const rows = [['Base', this.card(c).power]];
@@ -110,14 +113,17 @@ class Game {
     const l = this.loc(c.lane);
     if (l?.power) add(l.name, l.power(this, c));
     const ab = this.ability(c);
-    if (ab.self && !this.muted(c)) add('Son talent', ab.self(this, c));
+    const cont = (src, why, n) => { add(why, n); const x = n && this.amplifier(src); if (x) add(this.name(x), n); };
+    if (ab.self && !this.muted(c)) cont(c, 'Son talent', ab.self(this, c));
     for (const src of this.board(0).concat(this.board(1))) {
       const a = this.ability(src);
-      if (a.aura && src !== c && !this.muted(src)) add(this.name(src), a.aura(this, src, c));
+      if (a.aura && src !== c && !this.muted(src)) cont(src, this.name(src), a.aura(this, src, c));
     }
     return rows;
   }
-  total(p, i) { return this.side(p, i).reduce((s, c) => s + this.power(c), 0); }
+  // « vos PC ici sont doublés » : par porteur (quadruplés s'il est lui-même amplifié)
+  times(p, i) { return this.side(p, i).reduce((m, c) => this.ability(c).double && !this.muted(c) ? m * 2 ** this.amp(c) : m, 1); }
+  total(p, i) { return this.side(p, i).reduce((s, c) => s + this.power(c), 0) * this.times(p, i); }
   winning(p, i) { return this.leader(i) === p; }
   losing(p, i) { return this.leader(i) === 1 - p; }
   // sens du lieu : -1 quand le plus petit total l'emporte (les deux camps doivent y être)
@@ -192,6 +198,19 @@ class Game {
     this.say(`${this.name(x)} répond à l'appel de ${this.name(src)}.`, src.p);
     return x;
   }
+  // la carte au-dessus du deck entre en jeu à côté de `src`, avec son effet d'Arrivée
+  fromDeck(src) {
+    const pl = this.s.players[src.p];
+    if (src.lane < 0 || !pl.deck.length || this.full(src.p, src.lane)) return null;
+    const x = pl.deck.pop();
+    this.place(x, src.p, src.lane);
+    this.say(`${this.name(x)} sort du deck à l'appel de ${this.name(src)}.`, src.p);
+    const ab = this.ability(x);
+    if (ab.arrive && !ab.copycat && !this.muted(x)) this.trigger(x, ab.arrive, 'A');
+    return x;
+  }
+  // bonus en attente pour le prochain Pokémon joué
+  prepare(p, what) { (this.s.players[p].prep ||= []).push({...what, why:this.why}); }
   protected(c) { if (this.ability(c).anchor && !this.muted(c)) return true; return c.lane >= 0 && this.side(c.p, c.lane).some(x => this.ability(x).protect && !this.muted(x)); }
   stuck(c) { return this.protected(c); }
   // déplacement d'un lieu à un autre
@@ -317,12 +336,23 @@ class Game {
     pl.hand.splice(k, 1);
     this.side(p, i).filter(x => x.id === 964).forEach(x => { x.fl.joined = 1; });
     this.place(c, p, i);
+    const waiting = pl.prep || [];       // ce que les cartes précédentes lui ont préparé
+    delete pl.prep;
+    for (const w of waiting) if (w.n) this.as(w.why, () => this.boost(c, w.n));
     this.say(`${CARDS[c.id].name} arrive : ${this.loc(i)?.name ?? 'lieu caché'}.`, p);
     const l = this.loc(i);
     this.emit('play', {u:c.u, p, lane:i});
     if (l?.enter) { this.as(l.name, () => l.enter(this, c, i)); this.emit('loc', {lane:i}); }
     const ab = this.ability(c);
-    if (ab.arrive && c.lane >= 0 && !this.muted(c)) this.trigger(c, ab.arrive, 'A');
+    if (ab.arrive && c.lane >= 0 && !this.muted(c)) {
+      const twice = this.alliesHere(c).some(x => this.ability(x).echo && !this.muted(x));
+      this.trigger(c, ab.arrive, 'A');
+      if (twice && c.lane >= 0 && !this.muted(c)) this.trigger(c, ab.arrive, 'A');
+    }
+    for (const w of waiting) if (w.x2 && c.lane >= 0) {     // doublé après son effet d'Arrivée
+      this.as(w.why, () => this.boost(c, Math.max(0, this.power(c))));
+      this.emit('ability', {u:c.u, lane:c.lane, when:'A', label:'PC doublés !'});
+    }
     // Renfort (mes autres Pokémon ici) puis Embuscade (ceux d'en face)
     for (const [side, hook, when] of [[p, 'ally', 'P'], [1 - p, 'foe', 'E']]) {
       for (const x of c.lane === i ? this.side(side, i).slice() : []) {

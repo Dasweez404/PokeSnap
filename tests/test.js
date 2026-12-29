@@ -22,6 +22,50 @@ for (const t of Object.values(Trainers.LIST)) {
   assert(t.team.slice(0, DECK).every(id => d.includes(id)), `${t.name} : équipe absente du deck`);
 }
 
+// doubler, rejouer, amplifier, préparer la pioche ou la prochaine carte
+{
+  const open = () => {
+    const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 11);
+    const plain = LOCS.findIndex(l => l.name === 'Bourg Palette');
+    g.s.lanes.forEach(l => Object.assign(l, {open:true, loc:plain, cards:[[], []]}));
+    g.s.players.forEach(pl => Object.assign(pl, {hand:[], deck:[], energy:30}));
+    return g;
+  };
+  const on = (g, id, lane = 0, p = 0) => { const c = g.make(id, p); g.place(c, p, lane); return c; };
+  const play = (g, id, lane = 0, p = 0) => { const c = g.make(id, p); g.s.players[p].hand.push(c); g.s.players[p].energy = 30; assert(g.playCard(p, c.u, lane), CARDS[id].name); return c; };
+  const PLAIN = 292;                                   // Munja : talent sans effet sur les autres
+
+  let g = open(); const a = on(g, PLAIN), sum = g.power(a);
+  on(g, 484); const pair = g.power(a) + g.power(g.side(0, 0)[1]);
+  assert.strictEqual(g.total(0, 0), 2 * pair, 'Palkia double le lieu');
+  on(g, 849); assert.strictEqual(g.total(0, 0), 4 * (pair + g.power(g.side(0, 0)[2])), 'amplifié, il le quadruple');
+  assert.strictEqual(g.times(1, 0), 1); assert(sum >= 0);
+
+  g = open(); on(g, 889); const ally = on(g, PLAIN), before = g.power(ally);      // Zamazenta : +1 aux alliés ici
+  on(g, 462); assert.strictEqual(g.power(ally), before + 1, 'Magnézone double un effet continu');
+  assert.strictEqual(g.explain(ally).reduce((s, r) => s + r[1], 0), g.power(ally), 'le détail suit');
+
+  g = open(); g.s.players[0].deck = [g.make(PLAIN, 0), g.make(PLAIN, 0)];
+  play(g, 225); assert.deepStrictEqual(g.s.players[0].deck.map(c => c.mod), [1, 1], '+1 à toute la pioche');
+  play(g, 201, 1); assert.deepStrictEqual(g.s.players[0].deck.map(c => c.mod), [1, 4], '+3 à la carte du dessus');
+
+  g = open(); on(g, 715); g.s.players[0].deck = [g.make(PLAIN, 0)];
+  play(g, 225); assert.strictEqual(g.s.players[0].deck[0].mod, 2, 'Bruyverne fait résonner l\'arrivée');
+
+  g = open(); g.s.players[0].deck = [g.make(PLAIN, 0)]; on(g, 225); play(g, 483);
+  assert.strictEqual(g.s.players[0].deck[0].mod, 1, 'Dialga rejoue les arrivées des alliés');
+
+  g = open(); play(g, 959); const boosted = play(g, PLAIN, 1);
+  assert.strictEqual(boosted.mod, 3, 'Forgelina prépare la suivante'); assert(!g.s.players[0].prep);
+  play(g, 474, 2); const twice = play(g, PLAIN, 0); assert.strictEqual(g.power(twice), 2 * g.base(twice), 'Porygon-Z double la suivante');
+
+  g = open(); const lev = g.make(212, 0); g.shift(lev, 4); g.s.players[0].hand.push(lev); g.playCard(0, lev.u, 0);
+  assert.strictEqual(g.power(lev), 2 * (g.base(lev) + 4), 'Cizayox double ses PC');
+
+  g = open(); g.s.players[0].deck = [g.make(PLAIN, 0)]; play(g, 229);
+  assert.strictEqual(g.side(0, 0).length, 2); assert.strictEqual(g.s.players[0].deck.length, 0, 'Démolosse appelle la carte du dessus');
+}
+
 // les PC montent et descendent sans détruire ; la destruction est un effet à part
 {
   const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 3);

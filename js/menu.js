@@ -113,6 +113,7 @@ PT.Menu = ui => {
     <h4>Les PC</h4>
     <p>Les PC (points de combat) ne sont pas des points de vie : ils montent et descendent, même sous zéro, et personne n'est éliminé pour autant.</p>
     <p>Seuls les effets qui le disent <b>détruisent</b> une carte (elle quitte la partie) ou la <b>défaussent</b> (elle quitte la main). D'autres cartes savent en tirer profit.</p>
+    <p>D'autres <b>doublent</b> les PC d'un lieu, <b>rejouent</b> des effets ou renforcent les cartes encore dans la pioche : la collection les range par catégorie.</p>
     <h4>Quand un talent se déclenche</h4>
     ${kw('A', 'au moment où la carte est révélée.')}
     ${kw('T', 'tant que la carte est en jeu.')}
@@ -182,15 +183,17 @@ PT.Menu = ui => {
     power:['PC', c => c.power, c => c.power + ' PC'], type:['Type', c => c.types[0], c => TYPES[c.types[0]][0]], gen:['Génération', c => c.gen, c => 'Génération ' + c.gen]};
   const TAGS = {'':'Toutes', deck:'Dans le deck', mega:'Méga possible', form:'Formes', leg:'Légendaires et fabuleux',
     k_A:'Arrivée', k_T:'Continu', k_F:'Fin de tour', k_O:'Objectif', k_P:'Renfort', k_E:'Embuscade', k_M:'Mouvement', k_R:'Riposte', k_H:'En main',
-    destroy:'Destruction', discard:'Défausse', move:'Déplacement'};
+    destroy:'Destruction', discard:'Défausse', move:'Déplacement', twice:'Doubler et rejouer', later:'Deck et prochaine carte'};
   // familles de stratégies, lues dans les talents eux-mêmes
   const PLAN = {destroy:q => ['sacrifie','mange','boom','detruit','ranime','renait'].includes(q.verb) || q.per === 'det' || q.cond === 'detruit' || q.when === 'D',
     discard:q => ['defausse','jette'].includes(q.verb) || q.per === 'def' || q.when === 'X',
-    move:q => ['rallie','fuit','souffle','attire'].includes(q.verb) || q.per === 'dep' || q.when === 'M'};
+    move:q => ['rallie','fuit','souffle','attire'].includes(q.verb) || q.per === 'dep' || q.when === 'M',
+    twice:q => ['double','echo','ampli','gonfle','turbo','rejoue','rejouetous'].includes(q.verb),
+    later:q => ['D','haut'].includes(q.target) || ['forge','turbo','appel'].includes(q.verb)};
   function matches() {
     const words = norm(filter.q).split(/\s+/).filter(Boolean);
     const tag = {'':() => true, deck:c => deck().ids.includes(c.id), mega:c => c.megas.length, form:c => c.form || c.id === 351, leg:c => c.legend,
-      destroy:c => A[c.id].list.some(PLAN.destroy), discard:c => A[c.id].list.some(PLAN.discard), move:c => A[c.id].list.some(PLAN.move)}[filter.tag]
+      ...Object.fromEntries(Object.entries(PLAN).map(([k, test]) => [k, c => A[c.id].list.some(test)]))}[filter.tag]
       || (c => A[c.id].list.some(q => q.when === filter.tag.slice(2)));
     const key = SORTS[filter.sort][1], dir = filter.desc ? -1 : 1;
     return Object.values(CARDS).filter(c => words.every(w => haystack(c).includes(w)) && tag(c) &&

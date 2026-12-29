@@ -80,6 +80,10 @@ const TARGET = {
   main:['à deux Pokémon de votre main', (g,c) => g.shuffle(g.s.players[c.p].hand.slice()).slice(0, 2), .8],
   M:['aux Pokémon de votre main', (g,c) => g.s.players[c.p].hand.slice(), 1.4],
   tous:['à tous les autres Pokémon ici', (g,c) => [...mates(g,c), ...foes(g,c)], .2],
+  D:['aux Pokémon de votre deck', (g,c) => g.s.players[c.p].deck.slice(), 1.6],
+  haut:['à la carte au-dessus de votre deck', (g,c) => g.s.players[c.p].deck.slice(-1), .6],
+  t3:['à vos autres Pokémon de coût 3', (g,c) => g.allies(c).filter(a => g.card(a).cost === 3), .8],
+  cont:['à vos autres Pokémon à effet Continu', (g,c) => g.allies(c).filter(a => g.ability(a).list?.some(q => q.when === 'T')), .9],
 };
 for (const [code, t] of Object.entries(TYPE)) {
   const only = list => (g,c) => list(g,c).filter(a => isType(g,a,t));
@@ -170,6 +174,13 @@ const VERB = {
       } }},
   rejoue:{text:() => 'rejoue l\'effet d\'Arrivée d\'un de vos alliés ici', self:true, value:() => 2.2,
     run:(g,c) => { const x = mates(g,c).find(y => g.ability(y).arrive && !g.ability(y).copycat); if (x) g.ability(x).arrive(g, x); }},
+  rejouetous:{text:() => 'rejoue les effets d\'Arrivée de tous vos autres alliés ici', self:true, value:() => 4,
+    run:(g,c) => { const here = c.lane; for (const x of mates(g,c)) { const a = g.ability(x);
+      if (x.lane === here && a.arrive && !a.copycat && !g.muted(x)) g.trigger(x, a.arrive, 'A'); } }},
+  gonfle:{text:() => 'double ses PC', run:(g,c,l) => each(l).forEach(x => g.boost(x, Math.max(0, g.power(x)))), value:() => 3},
+  forge:{text:n => `le prochain Pokémon que vous jouez gagne +${n} PC`, self:true, value:n => .8 * n, run:(g,c,l,n) => g.prepare(c.p, {n})},
+  turbo:{text:() => 'le prochain Pokémon que vous jouez a ses PC doublés', self:true, value:() => 3, run:(g,c) => g.prepare(c.p, {x2:true})},
+  appel:{text:() => 'fait entrer ici la carte au-dessus de votre deck', self:true, value:() => 3.5, run:(g,c) => g.fromDeck(c)},
 };
 
 // propriétés permanentes : [texte, clé, valeur]
@@ -182,6 +193,9 @@ const FLAGS = {
   protege:['vos Pokémon ici ne peuvent être ni détruits ni déplacés', 'protect', 1],
   silence:['les talents adverses sont sans effet ici', 'silence', 2.5],
   barrage:['l\'adversaire ne peut plus jouer de carte de coût 1 ou 2 ici', 'barrier', 1.8],
+  double:['vos PC à ce lieu sont doublés', 'double', 4],
+  echo:['les effets d\'Arrivée de vos autres Pokémon ici se déclenchent deux fois', 'echo', 2.5],
+  ampli:['les effets continus de vos autres Pokémon ici sont doublés', 'ampli', 2],
 };
 
 // quand : [nom, précision, méthode, poids de valeur]
@@ -256,7 +270,8 @@ function compile(name, spec) {
       : kind === 'F' || kind === 'Y' ? !mine : kind === 'pe' ? mine && low(g,o) : kind === 'tous' && here;
     return ok ? s + signed(q) * amount(g,src,q) : s;
   }, 0);
-  ab.copycat = list.some(q => q.verb === 'rejoue');
+  // ceux qui relancent d'autres cartes ne sont pas relancés à leur tour
+  ab.copycat = list.some(q => ['rejoue', 'rejouetous', 'appel'].includes(q.verb));
   ab.sleepProof = list.some(q => q.cond === 'dort');
   return ab;
 }

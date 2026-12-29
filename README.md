@@ -31,6 +31,8 @@ serveur arbitre, donc un joueur qui fouille dans son navigateur peut voir la mai
 - La **destruction** et la **défausse** sont des mécaniques à part, qui ne viennent que des effets qui les nomment.
 - Déclencheurs : Arrivée, Continu, Fin de tour, Objectif, Renfort, Embuscade, Mouvement, Riposte, Détruit, Défaussé, En main, Final.
 - Statuts : Poison, Brûlure, Gel, Sommeil.
+- Des effets **doublent** les PC d'un lieu ou d'une carte, **rejouent** des Arrivées, **amplifient** les effets continus,
+  renforcent les cartes encore dans la **pioche**, préparent le **prochain Pokémon** ou font entrer la carte du dessus.
 
 ## Cartes
 

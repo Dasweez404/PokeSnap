@@ -44,7 +44,11 @@ function evaluate(g, p) {
   const win = a*b + a*c + b*c - 2*a*b*c;
   const hand = g.s.players[p].hand.reduce((s, x) => s + g.base(x) + x.mod, 0);
   const slots = [0,1,2].reduce((s, i) => s + g.cap(i) - g.side(p, i).length, 0);
-  return win * 100 + points * (left ? .6 : .05) + (left ? hand * .08 + slots * .4 + g.s.players[p].next : 0);
+  // ce qui est mis de côté : bonus dans le deck (s'il reste des pioches) et pour la prochaine carte
+  const me = g.s.players[p];
+  const stored = !left || !me.deck.length ? 0 : me.deck.reduce((s, x) => s + x.mod, 0) * Math.min(1, left / me.deck.length) * .6
+    + (me.prep || []).reduce((s, w) => s + (w.n || 4), 0) * .6;
+  return win * 100 + points * (left ? .6 : .05) + (left ? hand * .08 + slots * .4 + me.next + stored : 0);
 }
 
 function megaOptions(g, p, plays) {
@@ -61,6 +65,7 @@ function plan(g, p, level = 'expert') {
   const seed = Math.floor(Math.random() * 2 ** 31);   // ne pas « deviner » le hasard réel
   const root = g.clone(seed);
   root.s.sim = true;
+  for (const pl of root.s.players) root.shuffle(pl.deck);   // ne pas connaître la prochaine carte
   const simulate = (plays, mega) => {
     const sim = root.clone();
     sim.endTurn(p ? [{}, {plays, mega}] : [{plays, mega}, {}], [p, 1 - p]);

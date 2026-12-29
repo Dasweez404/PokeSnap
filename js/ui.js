@@ -315,6 +315,7 @@ function draw(g, ev = {}) {
     $('#bot' + i).classList.toggle('target', planning && !!selected && canDrop(handCard(selected), i));
     score('#myscore' + i, me, 0); score('#foescore' + i, them, 1);
     $('#myscore' + i).classList.toggle('neg', me < 0); $('#foescore' + i).classList.toggle('neg', them < 0);
+    for (const [id, p] of [['#myscore', 0], ['#foescore', 1]]) { const x = g.times(p, i); $(id + i).dataset.times = x > 1 ? '×' + x : ''; }
     // ce que les cartes posées vont apporter (PC inscrits, avant les talents)
     const coming = planning ? staged.filter(m => m.lane === i && handCard(m.u)) : [];
     $('#plus' + i).textContent = coming.length ? '+' + coming.reduce((sum, m) => { const c = handCard(m.u); return sum + g.base(c) + c.mod + (megaPick?.u === c.u ? PT.MEGA_BONUS : 0); }, 0) : '';
@@ -340,7 +341,8 @@ function draw(g, ev = {}) {
   $('#deckcount').textContent = `Pioche ${s.players[0].deck.length}`;
   const left = planning ? energyLeft() : s.players[0].energy;
   energy(s.players[0].energy, left);
-  $('#hint').textContent = s.over ? 'Partie terminée' : waiting ? `En attente de ${foe.name}…` : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : 'Glissez une carte sous un lieu';
+  const ready = s.players[0].prep?.map(w => w.x2 ? 'PC doublés' : `+${w.n} PC`).join(', ');     // préparé pour le prochain Pokémon
+  $('#hint').textContent = s.over ? 'Partie terminée' : waiting ? `En attente de ${foe.name}…` : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : ready ? `Prochain Pokémon : ${ready}` : 'Glissez une carte sous un lieu';
   const me = s.players[0], mb = $('#megabtn'), eb = $('#endbtn');
   const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => g.card(c).megas.length);
   mb.textContent = me.mega ? 'Méga utilisée' : megaPick ? 'Annuler' : 'Méga';
@@ -744,8 +746,10 @@ async function step(ev, g, prev) {
     const before = new Map(all(prev).map(c => [c.u, [prev.power(c), c.lane, JSON.stringify(c.st)]]));
     const hit = all(g).filter(c => { const b = before.get(c.u); return !b || b[0] !== g.power(c) || b[1] !== c.lane || b[2] !== JSON.stringify(c.st); });
     const gone = [...before.keys()].filter(u => !all(g).some(c => c.u === u));
+    const stored = l => l.reduce((t, c) => t + c.mod, 0);      // PC inscrits sur des cartes pas encore jouées
     const drewOrGained = [0,1].some(p => { const a = prev.s.players[p], b = g.s.players[p];
-      return a.hand.length !== b.hand.length || a.next !== b.next || a.tossed !== b.tossed; });
+      return a.hand.length !== b.hand.length || a.next !== b.next || a.tossed !== b.tossed || a.deck.length !== b.deck.length
+        || stored(a.deck) !== stored(b.deck) || stored(a.hand) !== stored(b.hand) || (a.prep?.length || 0) !== (b.prep?.length || 0); });
     if (ev.goal !== undefined) { const at = FX.center($('#place' + ev.lane)); FX.float(at.x, at.y + (ev.goal ? -50 : 50), 'Objectif !', 'good'); FX.burst(at.x, at.y, '#ffd84d', 30); FX.sound('win'); }
     if (!hit.length && !gone.length && !drewOrGained && ev.goal === undefined) return;
     const src = ev.type === 'ability' ? nodes.get(ev.u) : $('#place' + ev.lane);
@@ -754,9 +758,9 @@ async function step(ev, g, prev) {
     if (src?.isConnected) {
       const at = FX.center(src), id = who?.id;
       // les grosses cartes annoncent leur talent en grand
-      if (id && ev.when !== 'F' && (CARDS[id].cost >= 5 || CARDS[id].legend)) await cutIn(id, ev.p ?? who.p, ev.when);
+      if (id && !ev.label && ev.when !== 'F' && (CARDS[id].cost >= 5 || CARDS[id].legend)) await cutIn(id, ev.p ?? who.p, ev.when);
       if (token !== run) return;
-      if (id) { FX.float(at.x, at.y - at.w * .5, A[id].name, 'name'); if (ev.when && ev.when !== 'A') FX.float(at.x, at.y + at.w * .9, Talents.WHEN[ev.when][0], 'kwfloat'); }
+      if (id) { FX.float(at.x, at.y - at.w * .5, ev.label || A[id].name, 'name'); if (ev.when && ev.when !== 'A') FX.float(at.x, at.y + at.w * .9, Talents.WHEN[ev.when][0], 'kwfloat'); }
       src.animate([{scale:'1'}, {scale:'1.2', filter:'brightness(1.7)'}, {scale:'1'}], {duration:FX.ms(360)});
       FX.sound('pick');
       await FX.wait(260);
@@ -775,6 +779,12 @@ async function step(ev, g, prev) {
       if (b.next > a.next) FX.float(at.x + (p ? 30 : 0), at.y, `+${b.next - a.next} Énergie au prochain tour`, 'name');
       if (b.hand.length > a.hand.length) FX.float(at.x + 40, at.y + (p ? 16 : -34), `+${b.hand.length - a.hand.length} carte`, 'good');
       if (p && b.tossed > a.tossed) FX.float(at.x + 40, at.y + 16, 'Défausse', 'name');
+      const pile = stored(b.deck) - stored(a.deck), held = b.hand.length === a.hand.length ? stored(b.hand) - stored(a.hand) : 0;
+      const spot = FX.center($(p ? '#foehand' : '#deckcount'));
+      if (pile > 0) FX.float(spot.x + (p ? 40 : -30), spot.y + (p ? 18 : -22), `+${pile} PC dans ${p ? 'sa' : 'la'} pioche`, 'good');
+      if (held > 0) FX.float(at.x + 40, at.y + (p ? 30 : -48), `+${held} PC en main`, 'good');
+      const w = (b.prep?.length || 0) > (a.prep?.length || 0) && b.prep.at(-1);
+      if (w) FX.float(spot.x, spot.y + (p ? 34 : -44), `Prochain : ${w.x2 ? 'PC doublés' : '+' + w.n + ' PC'}`, 'name');
     }
     const lost = p => gone.some(u => prev.board(p).some(c => c.u === u));
     if (lost(1)) talk('hurt', 'wow'); else if (lost(0)) talk('gloat', 'happy');

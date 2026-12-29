@@ -444,6 +444,8 @@ body:not(.ingame) #toast{top:auto;bottom:104px}
 .card.poison .pic:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 80%,#b45ae066 0 12%,transparent 13%),radial-gradient(circle at 72% 62%,#b45ae066 0 9%,transparent 10%),linear-gradient(transparent 55%,#7a2fa866);pointer-events:none}
 @keyframes flicker{50%{opacity:.45}}
 .score.neg{color:var(--red)}
+/* le total d'un lieu est doublé : on dit par combien */
+.score[data-times]:not([data-times=""])::after{content:attr(data-times);font-size:11px;font-weight:800;color:#fff;background:#7a4fd6;border-radius:99px;padding:1px 5px;margin-left:3px;vertical-align:middle;letter-spacing:0}
 
 
 /* dos de carte : l'emblème de la triade */
