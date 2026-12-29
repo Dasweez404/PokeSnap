@@ -132,6 +132,44 @@ const SOUNDS = {
 };
 FX.sound = name => SOUNDS[name]?.();
 FX.buzz = p => { if (!FX.novib) navigator.vibrate?.(p); };
+// ---- relief : les cartes s'inclinent avec le téléphone, ou sous la souris ----
+// --px et --py vont de -1 à 1 ; le CSS en tire l'inclinaison, le reflet et le décalage de l'illustration.
+const root = document.documentElement, clamp = v => Math.max(-1, Math.min(1, v));
+let base = null, goal = {x:0, y:0}, now = {x:0, y:0}, ticking = false, asked = false, hovered = null;
+const paintTilt = (el, x, y) => { el.style.setProperty('--px', x.toFixed(3)); el.style.setProperty('--py', y.toFixed(3)); };
+function follow() {
+  now.x += (goal.x - now.x) * .14; now.y += (goal.y - now.y) * .14;
+  paintTilt(root, now.x, now.y);
+  ticking = Math.abs(goal.x - now.x) + Math.abs(goal.y - now.y) > .004;
+  if (ticking) requestAnimationFrame(follow);
+}
+function orient(e) {
+  if (e.gamma == null || e.beta == null || FX.gyro === false || calm) return;
+  base ||= {b:e.beta, g:e.gamma};
+  goal = {x:clamp((e.gamma - base.g) / 24), y:clamp((e.beta - base.b) / 24)};
+  base.b += (e.beta - base.b) * .004; base.g += (e.gamma - base.g) * .004;   // la position de repos suit la main
+  root.classList.add('gyro');
+  if (!ticking) { ticking = true; requestAnimationFrame(follow); }
+}
+addEventListener('deviceorientation', orient);
+// iOS n'envoie l'orientation qu'après une autorisation demandée sur un toucher.
+addEventListener('click', () => {
+  if (asked || FX.gyro === false) return;
+  asked = true;
+  globalThis.DeviceOrientationEvent?.requestPermission?.().catch(() => {});
+}, true);
+FX.setGyro = on => {
+  base = null;
+  if (!on) { root.classList.remove('gyro'); goal = now = {x:0, y:0}; paintTilt(root, 0, 0); } else asked = false;
+};
+addEventListener('pointermove', e => {
+  if (e.pointerType === 'touch' || calm) return;
+  const card = e.target.closest?.('.card:not(.drag)') || null;
+  if (hovered && hovered !== card) { hovered.style.removeProperty('--px'); hovered.style.removeProperty('--py'); }
+  hovered = card;
+  if (card) { const r = card.getBoundingClientRect(); paintTilt(card, clamp((e.clientX - r.left) / r.width * 2 - 1), clamp((e.clientY - r.top) / r.height * 2 - 1)); }
+});
+
 Object.assign(FX, {ms, wait, center, calm});
 globalThis.FX = FX;
 })();

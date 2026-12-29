@@ -19,6 +19,7 @@ FX.speed = store.get('speed', 1);
 FX.muted = store.get('muted', false);
 FX.novib = store.get('novib', false);
 FX.low = store.get('low', false);
+FX.gyro = store.get('gyro', true);
 let menu;
 
 // ---------- cartes ----------
@@ -28,9 +29,9 @@ const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || 
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   const trend = pow > d.power ? 'up' : pow < d.power ? 'down' : '';
-  return `<button class="card ${o.cls || ''}" ${o.attr || ''} style="--t1:${t1};--t2:${t2};${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
-    <img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend}">${pow}</b>
-    <i></i><span>${esc(o.name || d.name)}</span></button>`;
+  return `<button class="card ${o.cls || ''}" ${o.attr || ''} style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
+    <u></u><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend}">${pow}</b>
+    <i></i><em>${d.types.map(t => ICONS[t]).join('')}</em><span>${esc(o.name || d.name)}</span></button>`;
 }
 const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 
@@ -39,17 +40,8 @@ function sheet(html, cls = '') {
   modal.hidden = false;
   modal.animate([{opacity:0}, {opacity:1}], {duration:FX.ms(180)});
   modal.firstChild.animate([{transform:'translateY(60px) scale(.85)', opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(360), easing:SPRING});
-  modal.querySelectorAll('.sheet .card').forEach(tilt);
 }
 const closeModal = () => { modal.hidden = true; };
-function tilt(card) {                 // reflet et inclinaison 3D sur la carte agrandie
-  card.addEventListener('pointermove', e => {
-    const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
-    card.style.transform = `perspective(600px) rotateY(${x * 24}deg) rotateX(${-y * 24}deg) scale(1.04)`;
-    card.style.setProperty('--shine', `${50 - x * 120}%`);
-  });
-  card.addEventListener('pointerleave', () => { card.style.transform = ''; card.style.removeProperty('--shine'); });
-}
 function details(id, opts = {}) {
   const d = CARDS[id];
   const tags = typeTags(id);
@@ -64,7 +56,7 @@ function details(id, opts = {}) {
 // ---------- écrans ----------
 function screen(html) {
   run++; game = null; hidePeek();
-  document.querySelectorAll('.bigplace').forEach(n => n.remove());
+  document.querySelectorAll('.bigplace, .showcase').forEach(n => n.remove());
   document.body.classList.remove('ingame');
   app.innerHTML = html;
   scrollTo(0, 0);
@@ -88,12 +80,12 @@ function skeleton() {
         <span class="info" id="info${i}"></span><span class="score" id="myscore${i}">0</span></button>
       <div class="cards mine" id="bot${i}" data-lane="${i}"></div></div>`).join('')}</div>
     <div class="me"><div class="hand" id="hand"></div><div class="hint" id="hint"></div>
-      <div class="actions"><div class="energy" id="energy"></div>
+      <div class="actions"><button class="partner" data-peek="${menu.profile().partner}" aria-label="Votre partenaire"><img src="${ART(menu.profile().partner)}" alt=""></button><div class="energy" id="energy"></div>
         <button class="btn gold" data-go="mega" id="megabtn"></button><button class="btn primary" data-go="end" id="endbtn"></button></div></div></div>`;
 }
 function cardNode(c) {
   let n = nodes.get(c.u);
-  if (!n) { n = el(cardHTML(c.id, {attr:`data-u="${c.u}"`})); nodes.set(c.u, n); }
+  if (!n) { n = el(cardHTML(c.id, {attr:`data-u="${c.u}"`})); n.style.setProperty('--tilt', ((c.u * 37) % 9 - 4) * .8 + 'deg'); nodes.set(c.u, n); }
   return n;
 }
 // Met à jour le contenu d'une carte et renvoie ce qui a changé.
@@ -105,7 +97,7 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   n._ = {power, pid, status};
   n.className = `card ${cls}${m ? ' mega' : ''}${c.st.sleep ? ' asleep' : ''}`;
   const img = n.querySelector('img');
-  if (!img.src.endsWith(`/${pid}.png`)) img.src = ART(pid);
+  if (!img.src.endsWith(`/${pid}.png`)) { img.src = ART(pid); n.style.setProperty('--art', `url(${ART(pid)})`); }
   img.loading = 'eager';
   n.querySelector('.cost').textContent = cost ?? CARDS[c.id].cost;
   const p = n.querySelector('.pow');
@@ -163,11 +155,11 @@ function draw(g, ev = {}) {
   for (const c of s.players[0].hand) {
     const move = staged.find(m => m.u === c.u), n = cardNode(c);   // reste posée jusqu'à sa révélation
     const mega = move && megaPick?.u === c.u ? CARDS[c.id].megas[megaPick.i] : null;
-    const oldCost = n.dataset.cost;
+    const oldCost = n.dataset.was;
     const diff = paint(n, g, c, {cost:g.cost(c), mega, cls:move ? 'staged' + (megaMode && CARDS[c.id].megas.length ? ' megable' : '')
       : 'inhand' + (selected === c.u ? ' sel' : '') + (planning && g.cost(c) > energyLeft() ? ' dim' : planning && !s.over ? ' ready' : '')});
     if (!move && n.isConnected) changes.push({c, n, ...diff, cheaper:oldCost !== undefined && g.cost(c) < +oldCost});
-    n.dataset.cost = g.cost(c);
+    n.dataset.was = g.cost(c);
     if (move) { n.dataset.zone = 'staged'; lanes[move.lane][0].push(n); } else { n.dataset.zone = 'hand'; hand.push(n); }
   }
   for (let i = 0; i < 3; i++) {
@@ -178,6 +170,7 @@ function draw(g, ev = {}) {
     $('#info' + i).innerHTML = l ? `<em>${l.emoji}</em><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>`
       : `<em>❔</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
     box.classList.toggle('hidden', !l);
+    box.style.setProperty('--loc', l ? l.color : '#b9ad97');
     box.classList.toggle('winning', me > them); box.classList.toggle('losing', them > me);
     $('#bot' + i).classList.toggle('target', planning && !!selected && canDrop(handCard(selected), i));
     score('#myscore' + i, me, 0); score('#foescore' + i, them, 1);
@@ -308,7 +301,7 @@ async function intro(token) {
   draw(game);
   FX.sound('turn');
   const rival = Trainers.LIST[level];
-  await FX.banner(`${rival.name} te défie !`, rival.title, 900);
+  await FX.banner(`${menu.profile().name} VS ${rival.name}`, rival.title, 1000);
   if (token !== run) return;
   await showLane(game, 0);
   if (token !== run) return;
@@ -325,27 +318,51 @@ async function flip(n, swap, color) {
   const at = FX.center(n);
   FX.ring(at.x, at.y, color, at.w); FX.sound('pick');
 }
+// La carte posée de dos grandit au centre, se retourne, puis file se poser à sa place.
+async function showcase(n, c, ev) {
+  const token = run, from = FX.center(n), name = c.mega?.name;
+  const big = el(cardHTML(c.id, {cls:'showcase facedown', name, pid:c.mega?.pid, power:CARDS[c.id].power + c.mod}));
+  document.body.append(big);
+  n.style.visibility = 'hidden';
+  const done = () => { big.remove(); downs.delete(ev.u); n.classList.remove('facedown'); n.style.visibility = ''; };
+  const dx = from.x - innerWidth / 2, dy = from.y - innerHeight / 2, small = from.w / big.offsetWidth;
+  const at = 'translate(-50%,-50%) ';
+  const play = (frames, duration, easing = 'ease-in-out') => big.animate(frames.map(t => ({transform:at + t})), {duration:FX.ms(duration), easing, fill:'forwards'}).finished.catch(() => {});
+  await play([`translate(${dx}px,${dy}px) scale(${small})`, 'scale(1.05) rotate(-4deg)'], 300, 'cubic-bezier(.2,.8,.3,1)');
+  await FX.wait(160);
+  await play(['scale(1.05) rotate(-4deg) perspective(800px) rotateY(0)', 'scale(1.18) rotate(0) perspective(800px) rotateY(90deg)'], 230, 'ease-in');
+  if (token !== run) return done();
+  big.classList.remove('facedown');
+  FX.sound('reveal');
+  await play(['scale(1.18) perspective(800px) rotateY(-90deg)', 'scale(1) perspective(800px) rotateY(0)'], 260, 'ease-out');
+  FX.burst(innerWidth / 2, innerHeight / 2, [...colors(c.id), '#fff'], 26, {power:300});
+  FX.float(innerWidth / 2, innerHeight / 2 + big.offsetHeight * .62, ev.p ? `${Trainers.LIST[level].name} joue` : 'Vous jouez', 'name');
+  await FX.wait(620);
+  await play(['scale(1)', `translate(${dx}px,${dy}px) scale(${small})`], 250, 'cubic-bezier(.6,0,.9,.6)');
+  done();
+}
 // Un lieu se retourne en grand au centre de l'écran, puis file à sa place.
 async function showLane(g, i, ev) {
   const token = run;
   hiddenLane = i; draw(g, ev);
   const l = g.loc(i), box = $('#place' + i);
-  const big = el(`<div class="bigplace"><div class="face back"><em>❔</em><strong>Lieu ${i + 1}</strong></div>
-    <div class="face front"><em>${l.emoji}</em><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small></div></div>`);
+  const big = el(`<div class="bigplace back" style="--loc:${l.color}"><em>❔</em><strong>Lieu ${i + 1}</strong></div>`);
   document.body.append(big);
   FX.sound('turn');
-  const spin = big.animate([{transform:'translate(-50%,-50%) perspective(700px) rotateY(0) scale(.3)', opacity:0},
-    {transform:'translate(-50%,-50%) perspective(700px) rotateY(0) scale(1)', opacity:1, offset:.3},
-    {transform:'translate(-50%,-50%) perspective(700px) rotateY(180deg) scale(1.08)', opacity:1, offset:.75},
-    {transform:'translate(-50%,-50%) perspective(700px) rotateY(180deg) scale(1)', opacity:1}], {duration:FX.ms(900), easing:'ease-in-out', fill:'forwards'});
-  await spin.finished.catch(() => {});
+  const at0 = 'translate(-50%,-50%) perspective(700px) ';
+  const play = (frames, duration, easing = 'ease-in-out') => big.animate(frames.map(([t, o = 1]) => ({transform:at0 + t, opacity:o})),
+    {duration:FX.ms(duration), easing, fill:'forwards'}).finished.catch(() => {});
+  await play([['scale(.3) rotate(-14deg)', 0], ['scale(1) rotate(-2deg)']], 320);
+  await play([['scale(1) rotate(-2deg)'], ['scale(1.1) rotateY(90deg)']], 230, 'ease-in');
   if (token !== run) return big.remove();
-  FX.sound('reveal'); FX.burst(innerWidth / 2, innerHeight / 2, ['#ffd84d','#fff','#59d4ff'], 36, {power:320});
-  await FX.wait(850);
+  big.className = 'bigplace front';
+  big.innerHTML = `<em>${l.emoji}</em><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>`;
+  await play([['scale(1.1) rotateY(-90deg)'], ['scale(1) rotate(1.5deg)']], 270, 'ease-out');
+  if (token !== run) return big.remove();
+  FX.sound('reveal'); FX.burst(innerWidth / 2, innerHeight / 2, [l.color, '#ffd84d', '#fff'], 36, {power:320});
+  await FX.wait(900);
   const to = FX.center(box);
-  await big.animate([{transform:'translate(-50%,-50%) perspective(700px) rotateY(180deg) scale(1)'},
-    {transform:`translate(-50%,-50%) translate(${to.x - innerWidth / 2}px,${to.y - innerHeight / 2}px) perspective(700px) rotateY(180deg) scale(${to.w / big.offsetWidth})`}],
-    {duration:FX.ms(330), easing:'cubic-bezier(.6,0,.9,.6)', fill:'forwards'}).finished.catch(() => {});
+  await play([['scale(1) rotate(1.5deg)'], [`translate(${to.x - innerWidth / 2}px,${to.y - innerHeight / 2}px) scale(${to.w / big.offsetWidth})`]], 340, 'cubic-bezier(.6,0,.9,.6)');
   big.remove();
   if (token !== run) return;
   hiddenLane = null; draw(g, ev);
@@ -392,7 +409,8 @@ async function step(ev, g, prev) {
     const n = nodes.get(ev.u);
     await FX.wait(300);
     if (!n?.isConnected) return;
-    await flip(n, () => { downs.delete(ev.u); n.classList.remove('facedown'); }, colors(c.id)[0]);
+    await showcase(n, c, ev);
+    if (!n.isConnected) return;
     const big = CARDS[c.id].cost >= 5 || CARDS[c.id].legend;
     const slam = n.animate([{transform:`scale(${big ? 2.1 : 1.45})`, zIndex:30}, {transform:'scale(.9)', offset:.7}, {transform:'none'}], {duration:FX.ms(big ? 480 : 300), easing:'cubic-bezier(.5,0,.8,.4)'});
     await slam.finished.catch(() => {});
@@ -476,7 +494,7 @@ async function result() {
   const mood = w === 1 ? 'happy' : w === 0 ? 'wow' : 'idle', kind = w === 1 ? 'win' : w === 0 ? 'lose' : 'draw';
   talk(kind, mood, true);
   const rows = [0,1,2].map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${g.loc(i).emoji} ${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
-  sheet(`<div class="versus">${Trainers.svg(level, mood)}<q>${esc($('#bubble').textContent)}</q></div><h2>${w === 0 ? '🏆 Victoire !' : w === 1 ? '💀 Défaite' : '🤝 Égalité'}</h2>${rows}
+  sheet(`<div class="versus">${Trainers.svg(level, mood)}<q>${esc($('#bubble').textContent)}</q></div><img class="me-sticker" src="${ART(menu.profile().partner)}" alt=""><h2>${w === 0 ? '🏆 Victoire !' : w === 1 ? '💀 Défaite' : '🤝 Égalité'}</h2>${rows}
     <div class="row"><button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-close>Voir le plateau</button><button class="btn" data-go="home">Accueil</button></div>`, 'end');
   if (w === 0) { FX.sound('win'); FX.confetti(); } else if (w === 1) FX.sound('lose');
 }
@@ -599,7 +617,7 @@ addEventListener('pointermove', e => {
   const pitch = Math.max(-25, Math.min(25, (e.clientY - (drag.py ?? e.clientY)) * 1.6));
   drag.py = e.clientY;
   drag.ghost.style.transform = `translate(${e.clientX - drag.w * .57}px,${e.clientY - drag.w * 1.3}px) perspective(500px) rotateY(${lean * 1.8}deg) rotateX(${-pitch}deg) rotate(${lean * .4}deg)`;
-  drag.ghost.style.setProperty('--shine', `${50 - lean * 5}%`);
+  drag.ghost.style.setProperty('--px', (lean / 18).toFixed(2));
   if (Math.random() < .35) FX.burst(e.clientX, e.clientY - drag.w * .6, colors(handCard(drag.u).id)[0], 1, {power:40, g:120});
   const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cards.mine');
   if (lane !== drag.lane) { drag.lane?.classList.remove('over'); lane?.classList.add('over'); drag.lane = lane; }
@@ -648,6 +666,7 @@ document.addEventListener('click', e => {
   if (d.go === 'speed') { FX.speed = FX.speed > 1 ? 1 : 2.2; store.set('speed', FX.speed); t.textContent = FX.speed > 1 ? '⏩' : '▶️'; return toast(FX.speed > 1 ? 'Animations rapides' : 'Animations normales'); }
   if (d.mega) { const [u, i] = d.mega.split(':').map(Number); megaPick = {u, i}; closeModal(); FX.sound('up'); return draw(game); }
   if (d.u) return tapCard(t);
+  if (d.peek) return details(+d.peek);
   if (busy) return;
   if (d.go === 'end') return endTurn();
   if (d.go === 'mega') { if (megaPick) megaPick = null; else megaMode = !megaMode; selected = null; FX.sound('pick'); return draw(game); }

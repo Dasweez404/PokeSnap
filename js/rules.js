@@ -1,10 +1,10 @@
 // Cartes, talents, formes et lieux de PokéTriade.
 (() => {
 'use strict';
-const T = {1:['Normal','#9fa19f'],2:['Combat','#ff8000'],3:['Vol','#81b9ef'],4:['Poison','#9141cb'],5:['Sol','#915121'],
-  6:['Roche','#afa981'],7:['Insecte','#91a119'],8:['Spectre','#704170'],9:['Acier','#60a1b8'],10:['Feu','#e62829'],
-  11:['Eau','#2980ef'],12:['Plante','#3fa129'],13:['Électrik','#fac000'],14:['Psy','#ef4179'],15:['Glace','#3dcef3'],
-  16:['Dragon','#5060e1'],17:['Ténèbres','#624d4e'],18:['Fée','#ef70ef']};
+const T = {1:['Normal','#a8a77a'],2:['Combat','#c22e28'],3:['Vol','#a98ff3'],4:['Poison','#a33ea1'],5:['Sol','#e2bf65'],
+  6:['Roche','#b6a136'],7:['Insecte','#a6b91a'],8:['Spectre','#735797'],9:['Acier','#b7b7ce'],10:['Feu','#ee8130'],
+  11:['Eau','#6390f0'],12:['Plante','#7ac74c'],13:['Électrik','#f7d02c'],14:['Psy','#f95587'],15:['Glace','#96d9d6'],
+  16:['Dragon','#6f35fc'],17:['Ténèbres','#705746'],18:['Fée','#d685ad']};
 // type attaquant -> types contre lesquels il est super efficace
 const STRONG = {2:[1,6,9,15,17],3:[2,7,12],4:[12,18],5:[4,6,9,10,13],6:[3,7,10,15],7:[12,14,17],8:[8,14],9:[6,15,18],
   10:[7,9,12,15],11:[5,6,10],12:[5,6,11],13:[3,11],14:[2,4],15:[3,5,12,16],16:[16],17:[8,14],18:[2,16,17]};
@@ -39,10 +39,12 @@ const CASTFORM = {10:[10013,'Solaire'], 11:[10014,'Eau de Pluie'], 15:[10015,'Bl
 
 // ---- Lieux ----
 const L = [];
-const loc = (name, emoji, text, hooks = {}) => L.push({name, emoji, text, ...hooks});
+const INK = {'🏥':'#ff7b93','🫧':'#7a8f3c','🔥':'#e8622c','🍄':'#b5548f','⛩️':'#d9483b','🗿':'#8a8577','🪨':'#8d7358','🌾':'#c9a227','🏔️':'#5aa9d6',
+  '🏟️':'#3d6fd6','🥚':'#e8a13c','🏭':'#c2465a','🔋':'#3aa66b','🏜️':'#cf9a4a','♨️':'#d9777a','🕯️':'#6a5a8c','🌪️':'#5f9ea8','🏡':'#6ea84f'};
+const loc = (name, emoji, text, hooks = {}) => L.push({name, emoji, text, color:INK[emoji] || '#888', ...hooks});
 const boostType = (name, emoji, types, n = 3) => loc(name, emoji,
   `Les Pokémon ${types.map(tn).join(' et ')} ont +${n} PC ici.`,
-  {power:(g,c) => g.typesOf(c).some(t => types.includes(t)) ? n : 0, weather:types[0]});
+  {power:(g,c) => g.typesOf(c).some(t => types.includes(t)) ? n : 0, weather:types[0], color:T[types[0]][1]});
 boostType('Volcan Braisier','🌋',[10]); boostType('Lagon Turquoise','🌊',[11]); boostType('Sous-Bois Ancien','🌳',[12,7]);
 boostType('Barrage Voltaïque','⚡',[13]); boostType('Dojo des Cimes','🥋',[2]); boostType('Grotte de Givre','❄️',[15]);
 boostType('Manoir Grinçant','👻',[8,17]); boostType('Nid Céleste','🐉',[16]); boostType('Jardin des Lutins','🧚',[18]);

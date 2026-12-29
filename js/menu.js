@@ -16,6 +16,21 @@ PT.Menu = ui => {
   const filter = {q:'', types:new Set(), costs:new Set(), gen:'', tag:'', sort:'num', desc:false};
   let limit = 60, watcher;
 
+  // ---------- profil : ton nom, ton partenaire, la couleur de ton carnet ----------
+  const INKS = {rouge:['#e0323f','#a91d31'], ocean:['#1f7ac2','#155384'], foret:['#2f8a4c','#1d5c32'], violet:['#8049b8','#553080'], rose:['#d9477f','#9c2b59']};
+  let me = {name:'Dresseur', partner:25, ink:'rouge', ...store.get('me', {})};
+  if (!DEX.some(r => r[0] === me.partner) && me.partner !== 25) me.partner = 25;
+  const applyInk = () => { const [a, b] = INKS[me.ink] || INKS.rouge; document.documentElement.style.setProperty('--red', a); document.documentElement.style.setProperty('--red2', b); };
+  applyInk();
+  function editProfile() {
+    sheet(`<h3>Mon carnet</h3><img class="me-sticker big" id="pf-img" src="${ART(me.partner)}" alt="">
+      <label class="field">Mon nom<input id="pf-name" maxlength="14" value="${esc(me.name)}"></label>
+      <label class="field">Mon partenaire<input id="pf-search" type="search" placeholder="Tape un nom (Ronflex, Mew…)"></label><div id="pf-list" class="picks"></div>
+      <div class="inks">${Object.entries(INKS).map(([k, c]) => `<button data-ink="${k}" class="${k === me.ink ? 'on' : ''}" style="background:${c[0]}" aria-label="Couleur ${k}"></button>`).join('')}</div>
+      <div class="row"><button class="btn primary" data-go="saveprofile">C'est moi !</button></div>`);
+  }
+  const keepName = () => { me.name = $('#pf-name')?.value.trim().slice(0, 14) || me.name; store.set('me', me); };
+
   // ---------- accueil ----------
   function home() {
     $('#sub').textContent = 'Duel de cartes';
@@ -24,6 +39,7 @@ PT.Menu = ui => {
     const stats = store.get('stats', {win:0, lose:0, draw:0, streak:0});
     const ready = deck().ids.length === SIZE;
     screen(`<div class="home">
+      <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>✏️</i></button>
       <section class="hero"><div class="rays"></div><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 2}`})).join('')}</div></section>
       <button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${Trainers.LIST[ui.level()].name}</small></button>
       <h2>Ton adversaire</h2>
@@ -58,6 +74,7 @@ PT.Menu = ui => {
       <div class="opt"><b>Vibrations</b>${choice('novib', FX.novib, [[false, 'Oui'], [true, 'Non']])}</div>
       <div class="opt"><b>Vitesse des animations</b>${choice('speed', FX.speed, [[1, 'Normale'], [1.6, 'Rapide'], [2.6, 'Éclair']])}</div>
       <div class="opt"><b>Effets visuels</b>${choice('low', FX.low, [[false, 'Complets'], [true, 'Légers']])}</div>
+      <div class="opt"><b>Gyroscope (les cartes suivent le téléphone)</b>${choice('gyro', FX.gyro, [[true, 'Oui'], [false, 'Non']])}</div>
       <div class="opt"><b>Thème</b>${choice('dark', document.documentElement.dataset.theme === 'dark', [[false, 'Clair'], [true, 'Sombre']])}</div>
       <button class="btn" data-go="resetstats">Remettre les statistiques à zéro</button></div>`);
   }
@@ -66,6 +83,7 @@ PT.Menu = ui => {
     if (key === 'dark') document.documentElement.dataset.theme = v ? 'dark' : '';
     else FX[key] = v;
     store.set(key, v);
+    if (key === 'gyro') FX.setGyro(v);
     document.querySelectorAll(`[data-opt="${key}"]`).forEach(b => b.classList.toggle('on', b.dataset.val === val));
     $('#mute').textContent = FX.muted ? '🔇' : '🔊';
     FX.sound('pick'); if (key === 'novib') FX.buzz(40);
@@ -178,6 +196,8 @@ PT.Menu = ui => {
   // ---------- clics et saisies ----------
   function click(d, t) {
     if (d.opt) return setOption(d.opt, d.val), true;
+    if (d.partner) { keepName(); me.partner = +d.partner; store.set('me', me); $('#pf-img').src = ART(me.partner); FX.sound('drop'); return true; }
+    if (d.ink) { keepName(); me.ink = d.ink; store.set('me', me); applyInk(); document.querySelectorAll('[data-ink]').forEach(b => b.classList.toggle('on', b === t)); FX.sound('pick'); return true; }
     if (d.level) {
       ui.setLevel(d.level); FX.sound('pick');
       document.querySelectorAll('.rival').forEach(r => { const on = r.dataset.level === d.level; r.classList.toggle('on', on); r.setAttribute('aria-pressed', on); r.querySelector('svg').outerHTML = Trainers.svg(r.dataset.level, on ? 'happy' : 'idle'); });
@@ -198,7 +218,8 @@ PT.Menu = ui => {
       t.classList.toggle('on', set.has(v)); grid(); FX.sound('pick'); return true;
     }
     const go = {
-      home, deck:collection, options, rules,
+      home, deck:collection, options, rules, profile:editProfile,
+      saveprofile:() => { keepName(); closeModal(); home(); },
       random:() => { setIds(Bot.buildDeck(), 'all'); FX.sound('up'); }, clear:() => setIds([]), complete, rename,
       savename:() => { deck().name = $('#deckname').value.trim().slice(0, 18) || deck().name; save(); closeModal(); deckbar(); },
       newdeck:() => { decks.push({name:'Deck ' + (decks.length + 1), ids:[]}); active = decks.length - 1; save(); deckbar(); grid(); FX.sound('up'); },
@@ -217,6 +238,11 @@ PT.Menu = ui => {
   function input(e) {
     const k = e.target.id?.startsWith('f-') && e.target.id.slice(2);
     if (k) { filter[k] = e.target.value; grid(); }
+    if (e.target.id === 'pf-search') {
+      const q = norm(e.target.value.trim());
+      $('#pf-list').innerHTML = q ? Object.values(CARDS).filter(c => norm(c.name).includes(q)).slice(0, 8)
+        .map(c => `<button data-partner="${c.id}" aria-label="${esc(c.name)}"><img src="${ART(c.id)}" alt=""><small>${esc(c.name)}</small></button>`).join('') : '';
+    }
   }
   function record(winner) {
     const s = store.get('stats', {win:0, lose:0, draw:0, streak:0});
@@ -224,6 +250,6 @@ PT.Menu = ui => {
     s.streak = winner === 0 ? s.streak + 1 : 0;
     store.set('stats', s);
   }
-  return {home, click, input, record, deckIds:() => deck().ids};
+  return {home, click, input, record, deckIds:() => deck().ids, profile:() => me};
 };
 })();
