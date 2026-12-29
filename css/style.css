@@ -728,3 +728,16 @@ body:not(.ingame) #toast{bottom:104px}
   .actions .btn{padding:8px 10px}.actions .ib{width:36px;height:36px}
 }
 @media (orientation:landscape) and (max-height:400px){.info .kind{display:none}.info strong,.tracks{margin:0}}
+
+/* choix de l'adversaire : titres collés sous l'en-tête pendant qu'on défile */
+.picker .random{display:flex;align-items:center;justify-content:center}
+.picker .random.on{border-color:var(--gold2);background:color-mix(in srgb,var(--gold) 25%,var(--card))}
+.foes h4{position:sticky;top:61px;z-index:4;display:flex;align-items:center;gap:8px;margin:2px 0 -2px;padding:7px 0;background:var(--card)}
+.foes h4 small{background:var(--bg);border-radius:99px;padding:0 8px;letter-spacing:0}
+.foe-tile{content-visibility:visible}
+.home h2.row2{display:flex;justify-content:space-between;align-items:center;align-self:stretch}
+.home h2 .link{display:flex;align-items:center;gap:4px;text-transform:none;letter-spacing:0}
+.vs .them{transition:background .12s}
+.vs .spinning .face{animation:reel .12s linear infinite}
+@keyframes reel{50%{translate:0 -6px}}
+@media (orientation:landscape) and (max-height:520px){.foes h4{top:51px}}

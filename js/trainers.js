@@ -5,7 +5,8 @@
 const {CARDS, TYPES} = PT;
 
 const SPRITES = 'https://play.pokemonshowdown.com/sprites/trainers/';
-const CATS = {arene:'Champions d\'Arène', conseil:'Conseil 4', maitre:'Maîtres', rival:'Rivaux', allie:'Alliés', ennemi:'Ennemis', zone:'Zone de Combat'};
+const CATS = {arene:'Champions d\'Arène', conseil:'Conseil 4', maitre:'Maîtres', rival:'Rivaux', allie:'Alliés', ennemi:'Ennemis', zone:'Tours de Combat'};
+const REGIONS = ['Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unys', 'Kalos', 'Alola', 'Galar', 'Paldea'];
 const LEVELS = {f:'facile', n:'normal', e:'expert'};
 
 // « Nom | titre | type du deck (vide : au hasard) | niveau | sprite | Pokémon phares »
@@ -223,6 +224,22 @@ const ROSTER = {
       'Cathy|Tour de Combat|Psy|e|anabel|Alakazam,Ronflex,Entei,Latios',
       'Bayar|Pyramide de Combat|Roche|e|brandon|Regirock,Regice,Registeel',
     ],
+    Sinnoh:[
+      'Koner|Tour de Combat||e|palmer|Milobellus,Rhinastoc,Dracolosse,Regigigas,Heatran,Cresselia',
+      'Cardus|Usine de Combat||e|thorton|Porygon-Z',
+      'Dahlia|Arcade de Combat||e|dahlia|Noctunoir,Charmina,Ludicolo,Électhor,Braségali,Togekiss',
+      'Parsley|Castel de Combat|Normal|e|darach|Étouraptor,Pingoléon,Gallame,Alakazam,Démolosse',
+      'Célosia|Scène de Combat||e|argenta|Mélodelfe',
+      'Sara|Partenaire de la Tour|Normal|n|cheryl|Leuphorie,Qulbutoké,Noctali',
+      'Maïté|Partenaire de la Tour|Psy|n|mira|Alakazam,Gardevoir,Porygon-Z',
+      'Armand|Partenaire de la Tour|Combat|n|riley|Lucario,Rhinastoc,Mackogneur',
+      'Viviane|Partenaire de la Tour|Feu|n|marley|Arcanin,Ninjask,Dimoret',
+      'Cornil|Partenaire de la Tour|Sol|n|buck|Kaorine,Caratroc,Heatran',
+    ],
+    Unys:[
+      'Chammal|Chef du Métro de Combat||e|ingo|Lugulabre,Minotaupe,Tranchodon,Fermite',
+      'Chamsin|Chef du Métro de Combat|Électrik|e|emmet|Ohmassacre,Aéroptéryx,Mygavolt,Minotaupe',
+    ],
   },
 };
 // sprites dessinés par la communauté Showdown : leurs auteurs
@@ -260,8 +277,11 @@ const SAY = {
 };
 const line = (t, kind) => { const a = SAY[t.cat][kind]; return a[Math.floor(Math.random() * a.length)]; };
 // Sprite du dresseur sur un fond à sa couleur ; si l'image ne charge pas, son Pokémon phare prend la place.
-const face = (t, art, mood = 'idle') => `<span class="face ${mood}${t.sprites.length > 1 ? ' duo' : ''}" style="--c:${color(t)}">${t.sprites.map(s =>
-  `<img src="${SPRITES}${s}.png" alt="" draggable="false" loading="lazy" onerror="this.onerror=null;this.className='mon';this.src='${art(t.team[0])}'">`).join('')}</span>`;
+// Un joueur en ligne n'a pas de sprite : on montre son Pokémon partenaire.
+const face = (t, art, mood = 'idle') => `<span class="face ${mood}${t.sprites.length > 1 ? ' duo' : ''}" style="--c:${color(t)}">${t.sprites.length ? t.sprites.map(s =>
+  `<img src="${SPRITES}${s}.png" alt="" draggable="false" loading="lazy" onerror="this.onerror=null;this.className='mon';this.src='${art(t.team[0])}'">`).join('')
+  : `<img class="mon" src="${art(t.team[0])}" alt="" draggable="false">`}</span>`;
+const sprite = s => `${SPRITES}${s}.png`;
 
-globalThis.Trainers = {LIST, CATS, DEFAULT, ARTISTS, get, line, face, color};
+globalThis.Trainers = {LIST, CATS, REGIONS, DEFAULT, ARTISTS, get, line, face, color, sprite};
 })();

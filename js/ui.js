@@ -11,9 +11,16 @@ const store = {
 };
 const app = $('#app'), modal = $('#modal');
 const SPRING = 'cubic-bezier(.22,1.3,.36,1)';
-// adversaire : celui qu'on a choisi à l'accueil (ou « random »), et celui de la partie en cours
-const chosen = () => store.get('foe', Trainers.DEFAULT);
+// adversaire : « random » par défaut, ou le dresseur choisi à l'accueil ; `foe` est celui de la partie en cours
+const chosen = () => store.get('opponent', 'random');
 let foe = Trainers.get(chosen());
+// au hasard, sans retomber sur les derniers affrontés
+function draw1() {
+  const recent = store.get('recent', []), all = Object.keys(Trainers.LIST), pool = all.filter(id => !recent.includes(id));
+  const id = pool[Math.floor(Math.random() * pool.length)] || all[0];
+  store.set('recent', [id, ...recent].slice(0, 25));
+  return id;
+}
 const botLevel = () => { const d = store.get('diff', 'auto'); return d === 'auto' ? foe.level : d; };
 const face = (t, mood) => Trainers.face(t, ART, mood);
 // partie en cours
@@ -398,14 +405,14 @@ function enterTable() {
 function start() {
   closeModal();
   run++;
-  const all = Object.keys(Trainers.LIST), pick = chosen();
-  foe = Trainers.get(pick === 'random' ? all[Math.floor(Math.random() * all.length)] : pick);
+  const pick = chosen(), surprise = pick === 'random';
+  foe = Trainers.get(surprise ? draw1() : pick);
   const mineIds = menu.deckIds();
   game = Game.create([mineIds.length === 12 ? mineIds.slice() : Bot.buildDeck(), Bot.buildDeck(Math.random, {core:foe.team, type:foe.type})]);
   enterTable();
   persist();
   busy = true;
-  intro(run);
+  intro(run, surprise);
 }
 function resume() {
   const sv = saved();
@@ -428,27 +435,47 @@ function resume() {
   }
 }
 // Écran de duel : les deux camps arrivent de chaque côté. Un toucher le passe.
-async function versus() {
+const vsCard = t => `${face(t)}<div><b>${esc(t.name)}</b><small>${esc(t.title)}${t.region ? ' · ' + t.region : ''}</small>
+  <span class="aces">${t.sprites.length ? t.team.slice(0, 3).map(id => `<img src="${ART(id)}" alt="">`).join('') : ''}</span></div>`;
+// adversaire au hasard : les visages défilent de plus en plus lentement avant de s'arrêter
+async function roulette(half) {
+  if (FX.calm) return;
+  const all = Object.values(Trainers.LIST), reel = Array.from({length:10}, () => all[Math.floor(Math.random() * all.length)]);
+  const loaded = [...reel, foe].flatMap(t => t.sprites).map(s => Object.assign(new Image(), {src:Trainers.sprite(s)}).decode().catch(() => {}));
+  await Promise.race([Promise.all(loaded), FX.wait(700)]);
+  half.classList.add('spinning');
+  for (let i = 0, pause = 55; i < reel.length && half.isConnected; i++, pause *= 1.17) {
+    half.style.setProperty('--c', Trainers.color(reel[i])); half.innerHTML = vsCard(reel[i]);
+    FX.sound('pick');
+    await FX.wait(pause);
+  }
+  half.classList.remove('spinning');
+  half.style.setProperty('--c', Trainers.color(foe)); half.innerHTML = vsCard(foe);
+}
+async function versus(surprise) {
   const me = menu.profile();
   const n = el(`<div class="vs">
-    <div class="half them" style="--c:${Trainers.color(foe)}">${face(foe)}<div><b>${esc(foe.name)}</b><small>${esc(foe.title)} · ${foe.region}</small>
-      <span class="aces">${foe.team.slice(0, 3).map(id => `<img src="${ART(id)}" alt="">`).join('')}</span></div></div>
+    <div class="half them" style="--c:${surprise ? '#8a93a8' : Trainers.color(foe)}">${surprise ? '' : vsCard(foe)}</div>
     <strong>VS</strong>
     <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(menu.deckName())}</small></div></div></div>`);
   document.body.append(n);
   const [them, vs, us] = n.children, move = (node, from, delay = 0) => node.animate([{transform:from, opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(420), delay:FX.ms(delay), easing:SPRING, fill:'backwards'});
   move(them, 'translateX(-100%)'); move(us, 'translateX(100%)', 90); move(vs, 'scale(4) rotate(-30deg)', 330);
   FX.sound('turn');
+  let skipped = false;
+  const skip = new Promise(r => n.addEventListener('pointerdown', () => { skipped = true; r(); }, {once:true}));
+  if (surprise) await Promise.race([roulette(them), skip]);
+  if (skipped) { them.classList.remove('spinning'); them.innerHTML = vsCard(foe); them.style.setProperty('--c', Trainers.color(foe)); }
   const impact = setTimeout(() => { FX.sound('big'); FX.shake(10); FX.burst(innerWidth / 2, innerHeight / 2, ['#ffd84d', '#fff', Trainers.color(foe)], 40, {power:380}); }, FX.ms(560));
-  await Promise.race([FX.wait(2100), new Promise(r => n.addEventListener('pointerdown', r, {once:true}))]);
+  await Promise.race([FX.wait(surprise ? 1500 : 2100), skip]);
   clearTimeout(impact);
   await n.animate([{opacity:1, transform:'none'}, {opacity:0, transform:'scale(1.12)'}], {duration:FX.ms(260), easing:'ease-in', fill:'forwards'}).finished.catch(() => {});
   n.remove();
 }
-async function intro(token) {
+async function intro(token, surprise) {
   hiddenLane = 0;
   draw(game);
-  await versus();
+  await versus(surprise);
   if (token !== run) return;
   await showLane(game, 0);
   if (token !== run) return;
@@ -929,7 +956,7 @@ document.addEventListener('input', e => menu.input(e));
 $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
 if (store.get('dark', false)) document.documentElement.dataset.theme = 'dark';
 menu = PT.Menu({$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, toast, ART, SPRING,
-  saved, chosen, setFoe:id => { store.set('foe', id); if (id !== 'random') foe = Trainers.get(id); }});
+  saved, chosen, setFoe:id => { store.set('opponent', id); if (id !== 'random') foe = Trainers.get(id); }});
 // au chargement : on revient où on était, et on propose de reprendre la partie interrompue
 const sv = saved();
 if (sv?.state.over) resume();
