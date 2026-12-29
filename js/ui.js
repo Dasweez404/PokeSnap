@@ -297,8 +297,9 @@ function draw(g, ev = {}) {
       : 'inhand' + (selected === c.u ? ' sel' : '') + (planning && g.cost(c) > energyLeft() ? ' dim' : planning && !s.over ? ' ready' : '')});
     if (!move && n.isConnected) changes.push({c, n, ...diff, cheaper:oldCost !== undefined && g.cost(c) < +oldCost});
     n.dataset.was = g.cost(c);
-    if (move) { n.dataset.zone = 'staged'; lanes[move.lane][0].push(n); } else { n.dataset.zone = 'hand'; hand.push(n); }
+    if (move) n.dataset.zone = 'staged'; else { n.dataset.zone = 'hand'; hand.push(n); }
   }
+  for (const m of staged) if (s.players[0].hand.some(c => c.u === m.u)) lanes[m.lane][0].push(nodes.get(m.u));
   for (let i = 0; i < 3; i++) {
     $('#top' + i).classList.toggle('five', g.cap(i) > 4); $('#bot' + i).classList.toggle('five', g.cap(i) > 4);
     for (const p of [0,1]) for (const n of lanes[i][p]) n.dataset.zone = p ? 'foe' : !s.over && staged.some(m => m.u === +n.dataset.u) && g.s.players[0].hand.some(c => c.u === +n.dataset.u) ? 'staged' : 'board';
@@ -713,16 +714,21 @@ async function cutIn(id, p, when) {
 async function step(ev, g, prev) {
   const token = run;
   if (ev.type === 'play') {
-    staged = staged.filter(m => m.u !== ev.u);
     const c = g.side(ev.p, ev.lane).find(x => x.u === ev.u);
-    foeStaged = foeStaged.filter(m => m.u !== ev.u);
-    downs.add(ev.u);                        // reste de dos jusqu'au retournement
-    draw(g, ev);
-    const n = nodes.get(ev.u);
+    // La table reste sur l'état d'avant, la carte de dos à sa place : ses PC ne comptent pas encore.
+    downs.add(ev.u);
+    let n = nodes.get(ev.u);
     await FX.wait(300);
+    if (token !== run) return;
+    if (n?.isConnected) await showcase(n, c, ev);
+    if (token !== run) return;
+    // retournée : elle entre en jeu, et c'est seulement maintenant que le lieu la compte
+    staged = staged.filter(m => m.u !== ev.u);
+    foeStaged = foeStaged.filter(m => m.u !== ev.u);
+    downs.delete(ev.u);
+    draw(g, ev);
+    n = nodes.get(ev.u);
     if (!n?.isConnected) return;
-    await showcase(n, c, ev);
-    if (!n.isConnected) return;
     const big = CARDS[c.id].cost >= 5 || CARDS[c.id].legend;
     const slam = n.animate([{transform:`scale(${big ? 2.1 : 1.45})`, zIndex:30}, {transform:'scale(.9)', offset:.7}, {transform:'none'}], {duration:FX.ms(big ? 480 : 300), easing:'cubic-bezier(.5,0,.8,.4)'});
     await slam.finished.catch(() => {});
