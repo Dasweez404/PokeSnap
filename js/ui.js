@@ -27,6 +27,9 @@ const face = (t, mood) => Trainers.face(t, ART, mood);
 let game = null, view = null, staged = [], megaPick = null, selected = null, megaMode = false, busy = false, run = 0;
 let nodes = new Map();              // u -> élément de carte, conservé d'un état à l'autre
 let downs = new Set(), hiddenLane = null, foeStaged = [];   // cartes face cachée, lieu pas encore retourné
+// duel en ligne : la table montre-t-elle un duel, est-ce que j'attends l'autre, a-t-il déjà joué
+let duel, online = false, waiting = false, theyDone = false;
+const rivalOf = o => ({id:'online', name:o.name, title:'Dresseur en ligne', region:'', cat:'rival', sprites:[], team:[o.partner], type:CARDS[o.partner]?.types[0] || 13, level:'expert'});
 FX.speed = store.get('speed', 1);
 FX.muted = store.get('muted', false);
 FX.novib = store.get('novib', false);
@@ -103,8 +106,8 @@ function wipe() {
 const overlays = () => document.querySelectorAll('.bigplace, .showcase, .cutin, .vs, .ghost-card').forEach(n => n.remove());
 function screen(html) {
   const leaving = !!game;
-  if (game?.s.over) store.del('save');     // partie finie et quittée : plus rien à reprendre
-  run++; game = null; hidePeek(); overlays();
+  if (game?.s.over) online ? duel.leave() : store.del('save');     // partie finie et quittée : plus rien à reprendre
+  run++; game = null; online = waiting = false; hidePeek(); overlays();
   document.body.classList.remove('ingame');
   app.innerHTML = html;
   scrollTo(0, 0);
@@ -113,7 +116,11 @@ function screen(html) {
 }
 
 // ---------- sauvegarde : rien ne se perd quand on recharge la page ----------
-const persist = (more = {}) => game && store.set('save', {v:1, foe:foe.id, state:game.s, staged, megaPick, ...more});
+function persist(more = {}) {
+  if (!game) return;
+  if (online) return duel.draft({plays:staged, mega:megaPick});    // le duel a sa propre sauvegarde
+  store.set('save', {v:1, foe:foe.id, state:game.s, staged, megaPick, ...more});
+}
 function saved() {
   const sv = store.get('save', null), st = sv?.state;
   const sound = sv?.v === 1 && st?.lanes?.length === 3 && st.players?.length === 2 &&
@@ -135,6 +142,7 @@ function skeleton() {
       <div class="clock"><span class="turn" id="turn"></span><span class="pips" id="pips">${'<i></i>'.repeat(PT.TURNS)}</span></div>
       <button class="ib" data-go="speed" id="speed" aria-label="Vitesse des animations"></button></div>
     <div class="bubble" id="bubble"></div>
+    <div class="lostlink">Adversaire hors ligne, reconnexion…</div>
     <div class="board">${[0,1,2].map(i => `<div class="lane">
       <div class="cards top" id="top${i}"></div>
       <button class="place hidden" data-lane="${i}" id="place${i}"><span class="score" id="foescore${i}">0</span>
@@ -264,7 +272,8 @@ function draw(g, ev = {}) {
   place($('#hand'), hand);
 
   const other = s.players[1];
-  $('#foeinfo').textContent = `${other.hand.length} en main · ${other.mega ? 'Méga utilisée' : 'Méga prête'}`;
+  foeInfo(other);
+  $('.table').classList.toggle('offline', online && !s.over && !duel.online());
   $('#foehand').innerHTML = '<u></u>'.repeat(other.hand.length);
   setText('#turn', `Tour ${s.turn}/${PT.TURNS}`);
   [...$('#pips').children].forEach((n, i) => { n.className = i + 1 < s.turn || s.over ? 'done' : i + 1 === s.turn ? 'now' : ''; });
@@ -280,21 +289,29 @@ function draw(g, ev = {}) {
   $('#deckcount').textContent = `Pioche ${s.players[0].deck.length}`;
   const left = planning ? energyLeft() : s.players[0].energy;
   energy(s.players[0].energy, left);
-  $('#hint').textContent = s.over ? 'Partie terminée' : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : 'Glissez une carte sous un lieu';
+  $('#hint').textContent = s.over ? 'Partie terminée' : waiting ? `En attente de ${foe.name}…` : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : 'Glissez une carte sous un lieu';
   const me = s.players[0], mb = $('#megabtn'), eb = $('#endbtn');
   const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => CARDS[c.id].megas.length);
   mb.textContent = me.mega ? 'Méga utilisée' : megaPick ? 'Annuler' : 'Méga';
   mb.disabled = !planning || !canMega || s.over;
   mb.classList.toggle('on', megaMode); mb.classList.toggle('pulse', planning && canMega && !megaPick && !s.over);
   $('#undo').disabled = !planning || s.over || !staged.length;
-  eb.textContent = s.over ? 'Rejouer' : busy ? '…' : 'Fin de tour';
-  eb.dataset.go = s.over ? 'play' : 'end';
+  eb.textContent = s.over ? (online ? 'Revanche' : 'Rejouer') : waiting ? 'En attente' : busy ? '…' : 'Fin de tour';
+  eb.dataset.go = s.over ? (online ? 'rematch' : 'play') : 'end';
   eb.disabled = busy;
   eb.classList.toggle('busy', busy && !s.over);
+  eb.classList.toggle('waiting', waiting);
   const idle = planning && !s.over && !me.hand.some(c => !staged.some(m => m.u === c.u) && [0,1,2].some(i => canDrop(c, i)));
   eb.classList.toggle('pulse', idle);
   if (planning && !s.over) persist();
   animate(old, changes, ev);
+}
+
+function foeInfo(other) {
+  const n = $('#foeinfo');
+  if (!n) return;
+  n.textContent = `${other.hand.length} en main · ${online && theyDone ? 'a terminé !' : other.mega ? 'Méga utilisée' : 'Méga prête'}`;
+  n.classList.toggle('ready', online && theyDone);
 }
 
 function animate(old, changes, ev) {
@@ -369,10 +386,14 @@ function emote(mood, back = true) {
   if (back && mood !== 'idle') emote.timer = setTimeout(() => emote('idle'), 2600);
 }
 function talk(kind, mood, keep = false) {
+  if (online) return emote(mood, !keep);
+  bubble(Trainers.line(foe, kind), mood, keep);
+}
+function bubble(text, mood, keep = false) {
   const b = $('#bubble');
   if (!b) return;
   emote(mood, !keep);
-  b.textContent = Trainers.line(foe, kind);
+  b.textContent = text;
   b.classList.add('on');
   b.animate([{transform:'scale(.4)', opacity:0}, {transform:'scale(1)', opacity:1}], {duration:FX.ms(300), easing:SPRING});
   $('#avatar').animate([{scale:'1'}, {scale:'1.25', rotate:'-8deg'}, {scale:'1'}], {duration:FX.ms(400), easing:SPRING});
@@ -396,7 +417,8 @@ function enterTable() {
   staged = []; megaPick = null; selected = null; megaMode = false; nodes = new Map();
   downs = new Set(); hiddenLane = null; foeStaged = [];
   overlays();
-  $('#sub').textContent = 'Combat contre ' + foe.name;
+  $('#sub').textContent = (online ? 'Duel contre ' : 'Combat contre ') + foe.name;
+  waiting = theyDone = false;
   document.body.classList.add('ingame');
   skeleton();
   scrollTo(0, 0);
@@ -404,7 +426,7 @@ function enterTable() {
 }
 function start() {
   closeModal();
-  run++;
+  run++; online = false;
   const pick = chosen(), surprise = pick === 'random';
   foe = Trainers.get(surprise ? draw1() : pick);
   const mineIds = menu.deckIds();
@@ -418,7 +440,7 @@ function resume() {
   const sv = saved();
   if (!sv) return menu.home();
   closeModal();
-  run++;
+  run++; online = false;
   try {
     foe = Trainers.get(sv.foe);
     game = new Game(sv.state);
@@ -550,26 +572,45 @@ async function endTurn() {
   busy = true; selected = null; megaMode = false;
   // copie de l'état d'avant le tour : l'écran part de là, la partie réelle avance d'un coup
   const before = new Game(JSON.parse(JSON.stringify(game.s)));
+  const moves = staged.slice(), mega = megaPick, token = run;
+  waiting = online;
   draw(before);                            // boutons verrouillés dès le premier instant
-  const token = run;
+  if (online) return duelTurn(before, moves, duel.commit({plays:moves, mega}), true);
   await new Promise(r => setTimeout(r, 30));            // le temps d'afficher avant que le bot réfléchisse
   if (token !== run) return;
   const bot = Bot.plan(game, 1, botLevel());            // le bot ne voit pas vos cartes en attente
   const frames = [];
-  const moves = staged.slice(), mega = megaPick;
   game.hook = (ev, state) => frames.push({ev, state});
   game.endTurn([{plays:moves, mega}, bot]);
   delete game.hook;
   // le tour est joué : on l'écrit tout de suite, recharger pendant l'animation ne perd rien
   persist({staged:[], megaPick:null});
   if (game.s.over) menu.record(game.s.winner);
+  await faceDown(moves);
+  await playOut(before, moves, bot.plays, frames, token);
+}
+// mes cartes se retournent, face cachée jusqu'à la révélation
+async function faceDown(moves) {
   downs = new Set(moves.map(m => m.u));
-  for (const m of moves) { const n = nodes.get(m.u); await flip(n, () => n.classList.add('facedown'), '#59d4ff'); }
+  for (const m of moves) { const n = nodes.get(m.u); if (n) await flip(n, () => n.classList.add('facedown'), '#59d4ff'); }
+}
+// En ligne : mes cartes attendent que l'adversaire ait joué, puis le tour se déroule.
+async function duelTurn(before, moves, turnDone, flipThem) {
+  const token = run;
+  if (flipThem) await faceDown(moves);
+  else { downs = new Set(moves.map(m => m.u)); draw(before); }
+  const out = await turnDone;
+  if (token !== run) return;
+  waiting = theyDone = false;
+  game = duel.view();
+  await playOut(before, moves, out.plays, out.frames, token);
+}
+async function playOut(before, moves, theirs, frames, token) {
   // l'adversaire pose à son tour ses cartes, de dos : on les voit avant la révélation
   if (token !== run) return;
   let prev = before;
-  for (const m of bot.plays) { foeStaged.push(m); draw(prev); FX.sound('drop'); await FX.wait(260); }
-  if (bot.plays.length || moves.length) await FX.wait(650);
+  for (const m of theirs) { foeStaged.push(m); draw(prev); FX.sound('drop'); await FX.wait(260); }
+  if (theirs.length || moves.length) await FX.wait(650);
   for (const {ev, state} of frames) {
     if (token !== run) return;
     const g = new Game(state);
@@ -685,10 +726,12 @@ async function step(ev, g, prev) {
   }
 }
 
-async function result() {
+// score des lieux déjà révélés
+const lanesScore = g => [0,1,2].filter(i => g.loc(i)).map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
+async function result(forfeited = false) {
   const g = game, token = run, w = g.s.winner;
   await FX.wait(300);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 3 && !forfeited; i++) {       // sur abandon, pas de décompte
     if (token !== run) return;
     const box = $('#place' + i), lead = g.leader(i), at = FX.center(box);
     box.animate([{scale:'1'}, {scale:'1.15'}, {scale:'1'}], {duration:FX.ms(450), easing:SPRING});
@@ -700,12 +743,15 @@ async function result() {
   if (token !== run) return;
   const mood = w === 1 ? 'happy' : w === 0 ? 'wow' : 'idle', kind = w === 1 ? 'win' : w === 0 ? 'lose' : 'draw';
   talk(kind, mood, true);
-  const rows = [0,1,2].map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
+  const rows = lanesScore(g);
   const streak = menu.stats().streak;
+  const said = online ? `<q>${forfeited ? esc(foe.name) + ' a abandonné.' : 'Bien joué à vous deux !'}</q>` : `<q>${esc($('#bubble').textContent)}</q>`;
+  const again = !online ? '<button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-go="foes">Autre adversaire</button>'
+    : duel.current() ? `<button class="btn primary pulse" data-go="rematch">${duel.asked() ? 'Accepter la revanche' : 'Revanche'}</button>` : '';
   sheet(`<h2 class="verdict ${w === 0 ? 'good' : w === 1 ? 'bad' : 'even'}">${w === 0 ? 'Victoire !' : w === 1 ? 'Défaite' : 'Égalité'}</h2>
-    <div class="versus">${face(foe, mood)}<q>${esc($('#bubble').textContent)}</q><img class="me-sticker" src="${ART(menu.profile().partner)}" alt=""></div>${rows}
+    <div class="versus">${face(foe, mood)}${said}<img class="me-sticker" src="${ART(menu.profile().partner)}" alt=""></div>${rows}
     ${streak > 1 ? `<p class="streak">${streak} victoires d'affilée</p>` : ''}
-    <div class="row"><button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-go="foes">Autre adversaire</button></div>
+    <div class="row">${again}</div>
     <div class="row"><button class="btn" data-close>Voir le plateau</button><button class="btn" data-go="log">Journal</button><button class="btn" data-go="home">Accueil</button></div>`, 'end');
   if (w === 0) { FX.sound('win'); FX.confetti(); } else if (w === 1) FX.sound('lose');
 }
@@ -718,8 +764,8 @@ function pause() {
       <button class="btn primary" data-close>${icon('play')} Reprendre</button>
       <button class="btn" data-go="log">${icon('log')} Journal de la partie</button>
       <button class="btn" data-go="rules">${icon('book')} Règles</button>
-      <button class="btn" data-go="leave">${icon('exit')} ${over ? 'Accueil' : 'Accueil (la partie est gardée)'}</button>
-      ${over ? '' : `<button class="btn danger" data-go="askabandon">${icon('flag')} Abandonner</button>`}
+      <button class="btn" data-go="leave">${icon('exit')} ${over ? 'Accueil' : online ? 'Accueil (le duel reste ouvert)' : 'Accueil (la partie est gardée)'}</button>
+      ${over ? '' : `<button class="btn danger" data-go="${online ? 'askduel' : 'askabandon'}">${icon('flag')} Abandonner</button>`}
     </div>${menu.quickOptions()}`, 'pause');
 }
 function journal() {
@@ -759,10 +805,161 @@ function play() {
 }
 function offerResume(sv) {
   const t = Trainers.get(sv.foe), g = new Game(sv.state);
-  const rows = [0,1,2].filter(i => g.loc(i)).map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
+  const rows = lanesScore(g);
   sheet(`<div class="versus">${face(t)}<q>${esc(t.name)} t'attend.</q></div><h3>Reprendre la partie ?</h3><p class="center">Tour ${g.s.turn}/${PT.TURNS}</p>${rows}
     <div class="row"><button class="btn primary pulse" data-go="resume">Reprendre</button><button class="btn danger" data-go="askabandon">Abandonner</button></div>
     <div class="row"><button class="link" data-close>Plus tard</button></div>`);
+}
+
+// ---------- duel en ligne ----------
+const myDeck = () => menu.deckIds().length === 12 ? menu.deckIds().slice() : Bot.buildDeck();
+const cleanCode = text => text.toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5);
+const roomLink = code => `${location.origin}${location.pathname}?duel=${code}`;
+function saveName() { menu.setName($('#duel-name')?.value); return menu.profile(); }
+
+// Affiche la table du duel : première manche (avec l'écran VS) ou reprise.
+function openDuel(fresh) {
+  const d = duel.current();
+  if (!d) return;
+  closeModal(); run++; online = true;
+  foe = rivalOf(d.opp);
+  game = d.view;
+  enterTable();
+  theyDone = duel.ready();
+  if (fresh) { busy = true; return intro(run); }
+  const draft = duel.draft(), inHand = new Set(game.s.players[0].hand.map(c => c.u));
+  staged = draft.plays.filter(m => inHand.has(m.u)); megaPick = draft.mega;
+  busy = waiting = draft.committed && !game.s.over;
+  wipe(); draw(game);
+  if (game.s.over) return result();
+  if (waiting) duelTurn(game, staged.slice(), duel.waiting(), false);
+}
+function lobby(code = '') {
+  const d = duel.current();
+  if (!code && d && !d.over) return openDuel(false);
+  const me = menu.profile();
+  sheet(`<div class="dh"><h2>Duel en ligne</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
+    <div class="dbody">
+      <label class="field">Mon nom<input id="duel-name" maxlength="14" value="${esc(me.name)}" autocomplete="nickname"></label>
+      <p class="muted center">Deck : <b>${menu.deckIds().length === 12 ? esc(menu.deckName()) : 'aléatoire (le deck actif est incomplet)'}</b></p>
+      ${code ? `<input type="hidden" id="duel-code" value="${code}"><button class="btn primary big" data-go="join">${icon('battle')} Rejoindre le salon ${code}</button>`
+      : `<button class="btn primary big" data-go="host">${icon('plus')} Créer un salon</button>
+        <p class="or">ou rejoindre avec un code</p>
+        <div class="joinrow"><input id="duel-code" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn" data-go="join">Rejoindre</button></div>`}
+      ${d && !d.over ? `<p class="warnline">Rejoindre abandonne le duel en cours contre ${esc(d.opp.name)}.</p>` : ''}
+      <p class="credit">Les deux appareils se parlent en direct : chacun peut voir l'adresse IP de l'autre. Jouez avec des personnes que vous connaissez.</p>
+    </div>`, 'drawer lobby');
+}
+function roomSheet(code) {
+  sheet(`<h3>Ton salon</h3><p class="roomcode" id="roomcode">${roomLetters(code)}</p>
+    <p class="center">Envoie ce code, ou le lien, à ton adversaire. Garde cette page ouverte.</p>
+    <div class="row"><button class="btn primary" data-go="share">Envoyer le lien</button></div>
+    <p class="wait" id="lobby-state">Ouverture du salon…</p>
+    <div class="row"><button class="link" data-close>Annuler</button></div>`, 'lobby');
+}
+const roomLetters = code => [...code].map((c, i) => `<b style="--d:${i * 70}ms">${c}</b>`).join('');
+function joinSheet(code) {
+  sheet(`<h3>Salon ${code}</h3><p class="wait">Recherche de ton adversaire…</p><div class="row"><button class="link" data-close>Annuler</button></div>`, 'lobby');
+}
+function hostRoom() {
+  const me = saveName(), d = duel.current();
+  if (d && !d.over) return;
+  roomSheet(duel.host(me, myDeck()));
+  FX.sound('up');
+}
+function joinRoom() {
+  const code = cleanCode($('#duel-code').value);
+  if (code.length !== 5) return refuse('Le code fait 5 caractères.', $('#duel-code'));
+  const me = saveName(), d = duel.current();
+  if (d && !d.over) { if (duel.online()) menu.record(1); duel.forfeit(); }
+  duel.join(code, me, myDeck());
+  joinSheet(code);
+  FX.sound('up');
+}
+function shareRoom() {
+  const code = duel.lobby()?.code;
+  if (!code) return;
+  const url = roomLink(code), copy = () => navigator.clipboard.writeText(url).then(() => toast('Lien copié.'), () => toast(url));
+  if (navigator.share) navigator.share({title:'PokéTriade', text:`Duel PokéTriade, salon ${code}`, url}).catch(err => { if (err.name !== 'AbortError') copy(); });
+  else copy();
+}
+function askForfeit() {
+  const d = duel.current();
+  if (!d) return;
+  sheet(`<h3>Abandonner le duel ?</h3><p class="center">${duel.online() ? `${esc(d.opp.name)} l'emporte, et la partie compte comme une défaite.` : `${esc(d.opp.name)} est hors ligne : le duel sera effacé, sans défaite.`}</p>
+    <div class="row"><button class="btn danger" data-go="duelforfeit">${icon('flag')} Abandonner</button><button class="btn" data-close>Continuer à jouer</button></div>`);
+}
+function forfeitDuel() {
+  const d = duel.current();
+  if (d && !d.over && duel.online()) menu.record(1);
+  duel.forfeit();
+  game = null; online = waiting = false;
+  closeModal(); wipe(); menu.home(); toast('Duel abandonné.');
+}
+// l'adversaire abandonne : la table se fige sur ma victoire
+function theyForfeit() {
+  run++;
+  busy = waiting = theyDone = false; staged = []; megaPick = null; downs.clear(); foeStaged = []; hiddenLane = null;
+  overlays(); closeModal();
+  game.s.over = true; game.s.winner = 0;
+  draw(game); result(true);
+}
+function offerDuel(d) {
+  sheet(`<div class="versus">${face(rivalOf(d.opp))}<q>Ton duel contre ${esc(d.opp.name)} n'est pas fini.</q></div><h3>Reprendre le duel ?</h3><p class="center">Tour ${d.turn}/${PT.TURNS}</p>
+    <div class="row"><button class="btn primary pulse" data-go="duelresume">Reprendre</button><button class="btn danger" data-go="askduel">Abandonner</button></div>
+    <div class="row"><button class="link" data-close>Plus tard</button></div>`);
+}
+const duelEvents = {
+  listening(code) {
+    const state = $('#lobby-state');
+    if (!state) return;
+    if ($('#roomcode').textContent !== code) $('#roomcode').innerHTML = roomLetters(code);
+    state.textContent = 'En attente de ton adversaire…';
+  },
+  start() { openDuel(true); },
+  reset() { if (online) openDuel(false); },
+  link(up) {
+    if (!online || !game || game.s.over) return;
+    $('.table').classList.toggle('offline', !up);
+    toast(up ? `${foe.name} est connecté.` : `${foe.name} est hors ligne.`);
+  },
+  theirReady() {
+    if (!online) return toast('Ton adversaire a terminé son tour.');
+    theyDone = true; foeInfo(game.s.players[1]);
+    bubble('Tour terminé !', 'happy'); FX.sound('pick'); FX.buzz(20);
+  },
+  turn(view) {
+    if (view.s.over) menu.record(view.s.winner);
+    if (!online) toast('Le tour est joué : reprends le duel.');
+  },
+  forfeit(who, over) {
+    if (!over) menu.record(0);
+    if (!online) { closeModal(); toast(`${who.name} a abandonné le duel.`); return menu.home(); }
+    if (over) return gone(who);
+    theyForfeit();
+  },
+  gone(who) { gone(who); },
+  rematch() {
+    toast('Ton adversaire propose une revanche.');
+    const b = modal.querySelector('[data-go=rematch]');
+    if (b) b.textContent = 'Accepter la revanche';
+  },
+  error(reason) {
+    if (online) return toast(reason);
+    sheet(`<h3>Connexion impossible</h3><p class="center">${esc(reason)}</p><div class="row"><button class="btn primary" data-go="online">Réessayer</button><button class="btn" data-close>Fermer</button></div>`);
+  },
+};
+// l'adversaire a quitté une partie terminée : plus de revanche possible
+function gone(who) {
+  toast(`${who.name} a quitté le duel.`);
+  modal.querySelectorAll('[data-go=rematch]').forEach(b => b.remove());
+  const eb = $('#endbtn');
+  if (online && eb?.dataset.go === 'rematch') { eb.textContent = 'Accueil'; eb.dataset.go = 'leave'; }
+}
+// fermer le salon à la main l'annule
+function dismiss() {
+  if (modal.querySelector('.sheet.lobby')) duel.cancel();
+  closeModal();
 }
 
 // ---------- actions du joueur ----------
@@ -914,7 +1111,7 @@ function toggleMute() {
 }
 document.addEventListener('click', e => {
   if (swallow) { swallow = false; return; }
-  if (e.target === modal) return closeModal();
+  if (e.target === modal) return modal.querySelector('.wait') ? undefined : dismiss();
   const t = e.target.closest('button, .cards.mine');
   if (!t) return;
   const d = t.dataset;
@@ -924,7 +1121,19 @@ document.addEventListener('click', e => {
     return store.set('dark', dark);
   }
   if (t.id === 'mute' || d.go === 'mute') return toggleMute();
-  if ('close' in d) return closeModal();
+  if ('close' in d) return dismiss();
+  if (d.go === 'online') return lobby();
+  if (d.go === 'host') return hostRoom();
+  if (d.go === 'join') return joinRoom();
+  if (d.go === 'share') return shareRoom();
+  if (d.go === 'duelresume') { duel.resume(); return openDuel(false); }
+  if (d.go === 'askduel') return askForfeit();
+  if (d.go === 'duelforfeit') return forfeitDuel();
+  if (d.go === 'rematch') {
+    duel.rematch(myDeck());
+    if (duel.current()?.over) { t.textContent = 'Revanche proposée…'; toast('En attente de sa réponse.'); }
+    return;
+  }
   if (d.go === 'play') return play();
   if (d.go === 'resume') return resume();
   if (d.go === 'newgame') { forfeit(); return start(); }
@@ -935,7 +1144,7 @@ document.addEventListener('click', e => {
   if (d.go === 'pause') return pause();
   if (d.go === 'log') return journal();
   if (d.go === 'leave') { closeModal(); return menu.home(); }
-  if (d.go === 'taunt') return talk('intro', 'happy');
+  if (d.go === 'taunt') return online ? emote('happy') : talk('intro', 'happy');
   if (d.go === 'speed') { FX.speed = FX.speed > 1 ? 1 : 2.2; store.set('speed', FX.speed); t.dataset.v = FX.speed; t.innerHTML = icon(FX.speed > 1 ? 'fast' : 'play'); return toast(FX.speed > 1 ? 'Animations rapides' : 'Animations normales'); }
   if (d.mega) { const [u, i] = d.mega.split(':').map(Number); megaPick = {u, i}; closeModal(); FX.sound('up'); return draw(game); }
   if (d.unstage) { closeModal(); return unstage(+d.unstage); }
@@ -952,13 +1161,26 @@ document.addEventListener('click', e => {
     if (l) sheet(`<div class="locart" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
   }
 });
-document.addEventListener('input', e => menu.input(e));
+document.addEventListener('input', e => {
+  if (e.target.id === 'duel-code') e.target.value = cleanCode(e.target.value);
+  menu.input(e);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'duel-code') joinRoom(); });
 $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
 if (store.get('dark', false)) document.documentElement.dataset.theme = 'dark';
 menu = PT.Menu({$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, toast, ART, SPRING,
-  saved, chosen, setFoe:id => { store.set('opponent', id); if (id !== 'random') foe = Trainers.get(id); }});
-// au chargement : on revient où on était, et on propose de reprendre la partie interrompue
-const sv = saved();
+  saved, chosen, setFoe:id => { store.set('opponent', id); if (id !== 'random') foe = Trainers.get(id); },
+  duelInfo:() => { const d = duel.current(); return d && !d.over ? {name:d.opp.name, turn:d.turn} : null; }});
+duel = PT.Duel({store, on:duelEvents});
+// au chargement : on revient où on était, et on propose de reprendre ce qui a été interrompu
+const invite = cleanCode(new URLSearchParams(location.search).get('duel') || '');
+if (invite) history.replaceState(null, '', location.pathname);
+const sv = saved(), room = duel.lobby(), match = duel.current();
+duel.resume();
 if (sv?.state.over) resume();
-else { menu.restore(); if (sv) offerResume(sv); }
+else menu.restore();
+if (invite.length === 5 && invite !== (match?.code ?? room?.code)) lobby(invite);
+else if (room) room.role === 'host' ? roomSheet(room.code) : joinSheet(room.code);
+else if (match) match.over ? openDuel(false) : offerDuel(match);
+else if (sv && !sv.state.over) offerResume(sv);
 })();

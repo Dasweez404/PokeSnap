@@ -1,11 +1,20 @@
 # PokéTriade
 
-Jeu de cartes Pokémon contre un bot : 3 lieux, 6 tours, deck de 12. Projet personnel de fan, sans but commercial.
+Jeu de cartes Pokémon contre un bot ou en duel en ligne : 3 lieux, 6 tours, deck de 12. Projet personnel de fan, sans but commercial.
 Pokémon et artworks © Nintendo / Creatures / GAME FREAK. Données et images : [PokeAPI](https://pokeapi.co).
 
 ## Jouer
 
 Ouvrir `index.html` (ou publier le dépôt avec GitHub Pages). Une connexion est nécessaire pour les artworks.
+
+## Duel en ligne
+
+Un joueur crée un salon et envoie le code (ou le lien) ; l'autre le rejoint. Les deux navigateurs se parlent en direct
+(WebRTC). [PeerJS](https://peerjs.com) (MIT) les met en relation avec son serveur public gratuit : si celui-ci est en panne,
+ou si un réseau bloque le direct, le duel ne passe pas. Chaque joueur peut voir l'adresse IP de l'autre.
+
+Une partie tient dans une graine, deux decks et les coups joués : chaque navigateur la rejoue lui-même. Il n'y a pas de
+serveur arbitre, donc un joueur qui fouille dans son navigateur peut voir la main adverse.
 
 ## Règles en bref
 
@@ -33,11 +42,13 @@ Sont incluses les espèces sans évolution suivante (chaque branche compte) ains
 | `js/rules.js` | formes, lieux, coûts et PC |
 | `js/engine.js` | déroulement d'une partie |
 | `js/bot.js` | adversaire et decks aléatoires |
+| `js/duel.js` | duel en ligne : salon, échange des coups, reprise |
 | `js/ui.js` | partie : glisser-déposer, appui long, révélations |
 | `js/menu.js` | accueil, decks, options |
 | `js/fx.js` | particules par type, textes flottants, sons |
 | `js/scenes.js` | décors des lieux, composés en SVG (dessins originaux) |
-| `js/trainers.js` | les trois dresseurs adverses (dessins originaux) |
+| `js/trainers.js` | les dresseurs adverses, leurs Pokémon et leurs répliques |
+| `js/vendor/` | PeerJS |
 | `css/style.css` | habillage et animations |
 | `js/data.js` | généré par `python3 tools/build-data.py` |
 | `js/balance.js` | généré par `node tools/balance.js` |

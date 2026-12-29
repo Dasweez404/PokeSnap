@@ -34,7 +34,8 @@ class Game {
   pick(a) { return a.length ? a[Math.floor(this.rand() * a.length)] : null; }
   make(id, p) { return {u:++this.s.uid, id, p, lane:-1, mod:0, st:{}, fl:{}, off:0, mega:null}; }
   // journal de la partie : texte, camp concerné (s'il y en a un), tour
-  say(t, p) { this.s.log.push({t, p, n:this.s.turn}); }
+  // `other` : ce que l'adversaire du camp `p` lit à la place (ce qui doit lui rester caché)
+  say(t, p, other) { this.s.log.push({t, p, n:this.s.turn, ...(other && {other})}); }
   card(c) { return CARDS[c.id]; }
   name(c) { return c.mega ? c.mega.name : CARDS[c.id].name; }
   typesOf(c) { return CARDS[c.id].types; }
@@ -241,7 +242,7 @@ class Game {
     }
     s.players.forEach((pl, p) => {
       pl.energy = s.turn + pl.next; pl.next = 0;
-      for (const c of this.draw(p, 1)) this.say(p ? 'L\'adversaire pioche une carte.' : `Vous piochez ${CARDS[c.id].name}.`, p);
+      for (const c of this.draw(p, 1)) this.say(`Vous piochez ${CARDS[c.id].name}.`, p, 'L\'adversaire pioche une carte.');
     });
     this.emit('turn', {turn:s.turn});
   }

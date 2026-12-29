@@ -52,7 +52,7 @@ PT.Menu = ui => {
     const ids = deck().ids.length >= 5 ? deck().ids : DEX.map(r => r[0]);
     const fan = ids.slice().sort(() => Math.random() - .5).slice(0, 3);
     const s = stats(), ready = deck().ids.length === SIZE, pick = ui.chosen();
-    const sv = ui.saved(), on = sv && !sv.state.over;
+    const sv = ui.saved(), on = sv && !sv.state.over, live = ui.duelInfo();
     screen(`<div class="home"><div class="home-a">
       <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>${icon('pencil')}</i></button>
       <section class="hero"><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 1}`})).join('')}</div></section>
@@ -60,6 +60,9 @@ PT.Menu = ui => {
       ${on ? `<button class="playbtn resume" data-go="resume"><b>REPRENDRE</b><small>Tour ${sv.state.turn}/${PT.TURNS} contre ${Trainers.get(sv.foe).name}</small></button>
         <div class="subrow"><button class="btn" data-go="play">Nouvelle partie</button><button class="btn" data-go="askabandon">${icon('flag')} Abandonner</button></div>`
       : `<button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${pick === 'random' ? 'un dresseur au hasard' : Trainers.get(pick).name}</small></button>`}
+      ${live ? `<button class="playbtn online" data-go="duelresume"><b>REPRENDRE LE DUEL</b><small>Tour ${live.turn}/${PT.TURNS} contre ${esc(live.name)}</small></button>
+        <button class="link quit" data-go="askduel">Abandonner le duel</button>`
+      : `<button class="playbtn online" data-go="online"><b>DUEL EN LIGNE</b><small>contre une vraie personne</small></button>`}
       <h2 class="row2">Ton adversaire${pick === 'random' ? '' : `<button class="link" data-foe="random">${icon('dice')} Au hasard</button>`}</h2>${oppoCard(pick)}
       <h2>Ton deck</h2>
       <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt' : deck().ids.length + '/12'}</span></span>
@@ -334,6 +337,7 @@ PT.Menu = ui => {
   }
   // au chargement : retour à l'écran qu'on avait quitté
   const restore = () => ({deck:collection, options}[store.get('tab', 'home')] || home)();
-  return {home, restore, click, input, record, stats, quickOptions, deckIds:() => deck().ids, deckName:() => deck().name, profile:() => me};
+  const setName = name => { if (name?.trim()) { me.name = name.trim().slice(0, 14); store.set('me', me); } };
+  return {home, restore, click, input, record, stats, quickOptions, setName, deckIds:() => deck().ids, deckName:() => deck().name, profile:() => me};
 };
 })();
