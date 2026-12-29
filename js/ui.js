@@ -29,11 +29,18 @@ const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'É
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
-  const trend = pow > d.power ? 'up' : pow < d.power ? 'down' : '';
-  return `<button class="card ${o.cls || ''}" ${o.attr || ''} style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
-    <u></u><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend}">${pow}</b>
+  return `<button class="card ${d.legend ? 'legend ' : ''}${o.cls || ''}" ${o.attr || ''} style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
+    <u></u><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, d.power)}">${pow}</b>
     <i></i><span>${esc(o.name || d.name)}</span></button>`;
 }
+const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
+const STATUS = {
+  poison:['Empoisonné','#a45ad6','perd 1 PC à chaque fin de tour.'],
+  burn:['Brûlé','#f0702a','a perdu 2 PC.'],
+  sleep:['Endormi','#5aa7e8','ses talents sont inactifs.'],
+  freeze:['Gelé','#59c8d8','ses PC ne peuvent plus augmenter.'],
+};
+const badges = st => Object.keys(STATUS).filter(k => st[k]).map(k => `<u class="st ${k}" title="${STATUS[k][0]}"></u>`).join('');
 const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 
 function sheet(html, cls = '') {
@@ -43,13 +50,16 @@ function sheet(html, cls = '') {
   modal.firstChild.animate([{transform:'translateY(60px) scale(.85)', opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(360), easing:SPRING});
 }
 const closeModal = () => { modal.hidden = true; };
+// chaque talent : son déclencheur en pastille, quand il part, puis son effet
+const statusLines = c => c ? Object.keys(STATUS).filter(k => c.st[k]).map(k => `<p class="stline"><u class="st ${k}"></u><b>${STATUS[k][0]}</b> : ${STATUS[k][2]}</p>`).join('') : '';
+const talentLines = id => textOf(id).map(l => `<p class="talent"><b class="kw ${l.key}">${l.when}</b>${l.hint ? `<em>${l.hint}</em>` : ''} ${esc(l.text)}</p>`);
 function details(id, opts = {}) {
   const d = CARDS[id];
   const tags = typeTags(id);
-  const lines = [`<h4>« ${esc(A[id].name)} »</h4>`, ...textOf(id).map(l => `<p><b>${l.when} :</b> ${esc(l.text)}</p>`)];
+  const lines = [`<h4>« ${esc(A[id].name)} »</h4>`, ...talentLines(id)];
   if (id === 351) lines.push(`<p><b>Forme :</b> suit la météo du lieu (Feu, Eau ou Glace), +4 PC.</p>`);
   if (d.form) lines.push(`<p><b>Forme :</b> ${esc(d.form.text)}</p>`);
-  if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, soigne et immunise contre les statuts.</p>`);
+  if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, retire les statuts et immunise contre eux.</p>`);
   const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
   const bits = Array.from({length:18}, (_, i) => { const t = d.types[i % d.types.length];
     return `<u class="p t${t}" style="--x:${(i * 53) % 97}%;--s:${14 + (i * 7) % 22}px;--t:${3 + (i * 3) % 5}s;--d:-${(i * 11) % 17 / 3}s;--c:${TYPES[t][1]}">${t === 10 || t === 11 ? '' : ICONS[t]}</u>`; }).join('');
@@ -57,7 +67,7 @@ function details(id, opts = {}) {
   sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">✕</button></div>
     <div class="dbody"><div class="stage card-art" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})">${bits}
         <div class="pic"><img src="${ART(pid)}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
-        <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${pow > d.power ? 'up' : pow < d.power ? 'down' : ''}" title="PC">${pow}</b></div>
+        <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, d.power)}" title="PC">${pow}</b></div>
       <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${lines.join('')}${opts.extra || ''}
       <div class="row">${prev ? `<button class="btn" data-id="${prev}" aria-label="Carte précédente">←</button>` : ''}${opts.buttons || ''}${next ? `<button class="btn" data-id="${next}" aria-label="Carte suivante">→</button>` : ''}</div></div>`, 'drawer');
 }
@@ -65,7 +75,7 @@ function details(id, opts = {}) {
 // ---------- écrans ----------
 function screen(html) {
   run++; game = null; hidePeek();
-  document.querySelectorAll('.bigplace, .showcase').forEach(n => n.remove());
+  document.querySelectorAll('.bigplace, .showcase, .cutin').forEach(n => n.remove());
   document.body.classList.remove('ingame');
   app.innerHTML = html;
   scrollTo(0, 0);
@@ -101,22 +111,22 @@ function cardNode(c) {
 function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   const form = c.lane >= 0 ? g.formOf(c) : null, m = c.mega || mega, pid = m?.pid || form?.pid || c.id;
   const power = c.lane >= 0 ? g.power(c) : CARDS[c.id].power + c.mod;
-  const status = (c.st.poison ? '☠️' : '') + (c.st.burn ? '🔥' : '') + (c.st.sleep ? '💤' : '');
+  const status = Object.keys(STATUS).filter(k => c.st[k]).join(' ');
   const before = n._ || {power, pid, status};
   n._ = {power, pid, status};
-  n.className = `card ${cls}${m ? ' mega' : ''}${c.st.sleep ? ' asleep' : ''}`;
+  n.className = `card ${cls}${CARDS[c.id].legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
   const img = n.querySelector('img');
   if (!img.src.endsWith(`/${pid}.png`)) { img.src = ART(pid); n.style.setProperty('--art', `url(${ART(pid)})`); }
   img.loading = 'eager';
   n.querySelector('.cost').textContent = cost ?? CARDS[c.id].cost;
   const p = n.querySelector('.pow');
   p.textContent = power;
-  p.className = 'pow ' + (power > CARDS[c.id].power ? 'up' : power < CARDS[c.id].power ? 'down' : '');
-  n.querySelector('i').textContent = status;
+  p.className = 'pow ' + trend(power, CARDS[c.id].power);
+  n.querySelector('i').innerHTML = badges(c.st);
   n.querySelector('span').textContent = m?.name || CARDS[c.id].name;
   if (downs.has(c.u)) n.classList.add('facedown');
-  const gained = [...status].filter(x => !before.status.includes(x));
-  return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null, status:gained[0] || (before.status && !status ? '✚' : null)};
+  const gained = status.split(' ').filter(x => x && !before.status.includes(x));
+  return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null, status:gained[0] || (before.status && !status ? 'heal' : null)};
 }
 function place(container, list) {      // réordonne sans recréer les nœuds
   list.forEach((n, i) => { if (container.children[i] !== n) container.insertBefore(n, container.children[i] || null); });
@@ -180,10 +190,12 @@ function draw(g, ev = {}) {
       : `<em>❔</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
     box.classList.toggle('hidden', !l);
     box.style.setProperty('--loc', l ? l.color : '#b9ad97');
+    box.style.setProperty('--scene', l ? Scenes.scene(l.name) : 'none');
     const lead = g.leader(i);
     box.classList.toggle('winning', lead === 0); box.classList.toggle('losing', lead === 1);
     $('#bot' + i).classList.toggle('target', planning && !!selected && canDrop(handCard(selected), i));
     score('#myscore' + i, me, 0); score('#foescore' + i, them, 1);
+    $('#myscore' + i).classList.toggle('neg', me < 0); $('#foescore' + i).classList.toggle('neg', them < 0);
   }
   hand.forEach((n, i) => n.style.setProperty('--k', i - (hand.length - 1) / 2));
   place($('#hand'), hand);
@@ -228,17 +240,26 @@ function animate(old, changes, ev) {
         .finished.catch(() => {}).then(() => flip(n, () => n.classList.remove('facedown'), '#59d4ff'));
     }
   }
-  // disparitions : les cartes mises K.O. explosent sur place
+  // disparitions : une carte détruite vole en éclats, une carte défaussée tombe de la main
   for (const [u, from] of old) {
     const n = nodes.get(u);
     if (n.isConnected) continue;
+    const gone = view.s.players.flatMap(pl => pl.det).find(c => c.u === u);
+    const tossed = !gone && view.s.players.flatMap(pl => pl.disc).find(c => c.u === u);
+    const id = (gone || tossed)?.id;
     const ghost = n.cloneNode(true);
     ghost.classList.add('ghost-card');
     Object.assign(ghost.style, {left:from.x - from.ow / 2 + 'px', top:from.y - from.ow * .7 + 'px', width:from.ow + 'px'});
     document.body.append(ghost);
+    if (tossed) {
+      ghost.animate([{transform:'none'}, {transform:'translateY(-40px) rotate(-10deg) scale(1.15)', offset:.3}, {transform:'translateY(160px) rotate(55deg) scale(.6)', opacity:0}],
+        {duration:FX.ms(700) || 1, easing:'ease-in'}).onfinish = () => ghost.remove();
+      FX.float(from.x, from.y - from.ow * .8, 'Défaussé', 'name'); FX.sound('down');
+      continue;
+    }
     ghost.animate([{transform:'none', filter:'brightness(1)'}, {transform:'scale(1.3) rotate(-8deg)', filter:'brightness(4)', offset:.3}, {transform:'scale(0) rotate(40deg)', filter:'brightness(1)', opacity:0}], {duration:FX.ms(520) || 1, easing:'ease-in'}).onfinish = () => ghost.remove();
-    FX.burst(from.x, from.y, [...colors(view.s.players[0].ko.concat(view.s.players[1].ko).find(c => c.u === u)?.id || +Object.keys(CARDS)[0]), '#fff'], 28, {shape:1, power:300});
-    FX.float(from.x, from.y, 'K.O. !', 'bad ko');
+    FX.burst(from.x, from.y, id ? [...colors(id), '#fff'] : '#fff', 28, {shape:1, power:300});
+    FX.float(from.x, from.y, 'Détruit !', 'bad ko');
     FX.sound('ko'); FX.shake(8); FX.buzz(60);
   }
   // nombres flottants et changements de forme
@@ -251,9 +272,10 @@ function animate(old, changes, ev) {
       n.animate(delta > 0 ? [{scale:'1'}, {scale:'1.22'}, {scale:'1'}] : [0,-7,7,-5,4,0].map(x => ({translate:x + 'px 0'})), {duration:FX.ms(380)});
     }
     if (status) {
-      const [label, color] = {'☠':['Empoisonné','#c27bff'], '🔥':['Brûlé','#ff8a3d'], '💤':['Endormi','#8fd8ff'], '✚':['Soigné','#6dffa8']}[status] || [null, '#fff'];
-      if (label) FX.float(at.x, at.y + at.w * .5, label, 'name');
-      FX.ring(at.x, at.y, color, at.w); FX.burst(at.x, at.y, color, 14, {g:-150, power:120});
+      const [label, color] = STATUS[status] || ['Soigné', '#6dffa8'];
+      FX.float(at.x, at.y + at.w * .5, label, 'name');
+      FX.ring(at.x, at.y, color, at.w);
+      if (status === 'heal') FX.burst(at.x, at.y, color, 14, {g:-150, power:120}); else FX.status(at.x, at.y, at.w, status);
     }
     if (cheaper) { FX.float(at.x, at.y - at.w * .6, 'Coût réduit', 'name'); FX.ring(at.x, at.y, '#59d4ff', at.w); }
     if (formed) { FX.float(at.x, at.y - at.w * .7, 'Forme ' + formed, 'name'); FX.ring(at.x, at.y, '#fff', at.w * 1.4); FX.burst(at.x, at.y, '#ffd84d', 20); n.animate([{transform:'rotateY(0)'}, {transform:'rotateY(360deg)', filter:'brightness(2.5)', offset:.6}, {transform:'rotateY(360deg)'}], {duration:FX.ms(600)}); }
@@ -366,7 +388,8 @@ async function showLane(g, i, ev) {
   await play([['scale(1) rotate(-2deg)'], ['scale(1.1) rotateY(90deg)']], 230, 'ease-in');
   if (token !== run) return big.remove();
   big.className = 'bigplace front';
-  big.innerHTML = `<i>${l.region}</i><strong>${esc(l.name)}</strong><b>${PT.KINDS[l.kind][1]}</b><small>${esc(l.text)}</small>`;
+  big.style.setProperty('--scene', Scenes.scene(l.name));
+  big.innerHTML = `<div class="scene"></div><i>${l.region}</i><strong>${esc(l.name)}</strong><b>${PT.KINDS[l.kind][1]}</b><small>${esc(l.text)}</small>`;
   await play([['scale(1.1) rotateY(-90deg)'], ['scale(1) rotate(1.5deg)']], 270, 'ease-out');
   if (token !== run) return big.remove();
   FX.sound('reveal'); FX.burst(innerWidth / 2, innerHeight / 2, [l.color, '#ffd84d', '#fff'], 36, {power:320});
@@ -408,8 +431,22 @@ async function endTurn() {
   busy = false; draw(game);
   if (game.s.over) result();
 }
+// Bandeau d'annonce : le sceau du type, le nom du talent et son déclencheur.
+async function cutIn(id, p, when) {
+  if (FX.low || FX.calm) return;
+  const [t1, t2] = colors(id);
+  const n = el(`<div class="cutin ${p ? 'foe' : ''}" style="--h1:${t1};--h2:${t2}"><s></s><i class="sigil">${TYPES[CARDS[id].types[0]][0]}</i>
+    <div><small>${esc(CARDS[id].name)} · ${Talents.WHEN[when || 'A'][0]}</small><b>${esc(A[id].name)}</b></div></div>`);
+  document.body.append(n);
+  FX.sound('big');
+  const dir = p ? -1 : 1;
+  await n.animate([{transform:`translateX(${-110 * dir}%)`}, {transform:'translateX(0)', offset:.22}, {transform:`translateX(${3 * dir}%)`, offset:.8}, {transform:`translateX(${115 * dir}%)`}],
+    {duration:FX.ms(1150), easing:'cubic-bezier(.25,.7,.35,1)'}).finished.catch(() => {});
+  n.remove();
+}
 // Les cartes pas encore révélées restent en main, affichées à leur lieu : on les y laisse.
 async function step(ev, g, prev) {
+  const token = run;
   if (ev.type === 'play') {
     staged = staged.filter(m => m.u !== ev.u);
     const c = g.side(ev.p, ev.lane).find(x => x.u === ev.u);
@@ -432,23 +469,30 @@ async function step(ev, g, prev) {
     if (big && ev.p) talk('big', 'happy');
     await FX.wait(big ? 420 : 180);
   } else if (ev.type === 'ability' || ev.type === 'loc') {
-    const before = new Map(prev.board(0).concat(prev.board(1)).map(c => [c.u, [prev.power(c), c.lane, JSON.stringify(c.st)]]));
-    const hit = g.board(0).concat(g.board(1)).filter(c => { const b = before.get(c.u); return !b || b[0] !== g.power(c) || b[1] !== c.lane || b[2] !== JSON.stringify(c.st); });
-    const gone = [...before.keys()].filter(u => !g.board(0).concat(g.board(1)).some(c => c.u === u));
-    const drewOrGained = [0,1].some(p => prev.s.players[p].hand.length !== g.s.players[p].hand.length || prev.s.players[p].next !== g.s.players[p].next);
-    if (ev.goal !== undefined) { const at = FX.center($('#place' + ev.lane)); FX.float(at.x, at.y + (ev.goal ? -50 : 50), '🎯 Objectif !', 'good'); FX.burst(at.x, at.y, '#ffd84d', 30); FX.sound('win'); }
+    const all = x => x.board(0).concat(x.board(1));
+    const before = new Map(all(prev).map(c => [c.u, [prev.power(c), c.lane, JSON.stringify(c.st)]]));
+    const hit = all(g).filter(c => { const b = before.get(c.u); return !b || b[0] !== g.power(c) || b[1] !== c.lane || b[2] !== JSON.stringify(c.st); });
+    const gone = [...before.keys()].filter(u => !all(g).some(c => c.u === u));
+    const drewOrGained = [0,1].some(p => { const a = prev.s.players[p], b = g.s.players[p];
+      return a.hand.length !== b.hand.length || a.next !== b.next || a.tossed !== b.tossed; });
+    if (ev.goal !== undefined) { const at = FX.center($('#place' + ev.lane)); FX.float(at.x, at.y + (ev.goal ? -50 : 50), 'Objectif !', 'good'); FX.burst(at.x, at.y, '#ffd84d', 30); FX.sound('win'); }
     if (!hit.length && !gone.length && !drewOrGained && ev.goal === undefined) return;
     const src = ev.type === 'ability' ? nodes.get(ev.u) : $('#place' + ev.lane);
+    const who = ev.type === 'ability' && all(g).concat(g.s.players.flatMap(pl => [...pl.det, ...pl.hand])).find(c => c.u === ev.u);
     if (ev.type === 'loc' && hit.length && src) { const at = FX.center(src); FX.float(at.x, at.y - 40, g.loc(ev.lane).name, 'name'); }
     if (src?.isConnected) {
-      const at = FX.center(src), id = ev.type === 'ability' && g.board(0).concat(g.board(1), g.s.players[0].ko, g.s.players[1].ko).find(c => c.u === ev.u)?.id;
-      if (id) FX.float(at.x, at.y - at.w * .5, A[id].name, 'name');
+      const at = FX.center(src), id = who?.id;
+      // les grosses cartes annoncent leur talent en grand
+      if (id && ev.when !== 'F' && (CARDS[id].cost >= 5 || CARDS[id].legend)) await cutIn(id, ev.p ?? who.p, ev.when);
+      if (token !== run) return;
+      if (id) { FX.float(at.x, at.y - at.w * .5, A[id].name, 'name'); if (ev.when && ev.when !== 'A') FX.float(at.x, at.y + at.w * .9, Talents.WHEN[ev.when][0], 'kwfloat'); }
       src.animate([{scale:'1'}, {scale:'1.2', filter:'brightness(1.7)'}, {scale:'1'}], {duration:FX.ms(360)});
       FX.sound('pick');
-      await FX.wait(280);
-      const color = id ? colors(id)[0] : '#ffd84d';
+      await FX.wait(260);
+      const type = id ? CARDS[id].types[0] : 0;
+      if (type) FX.cast(FX.center(src), type);
       const targets = [...hit.map(c => c.u), ...gone].filter(u => u !== ev.u && nodes.get(u)?.isConnected);
-      if (targets.length) await Promise.all(targets.map(u => FX.shot(at, FX.center(nodes.get(u)), color)));
+      if (targets.length) await Promise.all(targets.map((u, i) => FX.wait(i * 60).then(() => nodes.get(u)?.isConnected && FX.attack(FX.center(src), FX.center(nodes.get(u)), type))));
     }
     const down = hit.some(c => before.has(c.u) && g.power(c) < before.get(c.u)[0]);
     if (hit.some(c => before.has(c.u) && c.lane !== before.get(c.u)[1])) FX.sound('move');
@@ -458,11 +502,12 @@ async function step(ev, g, prev) {
       const a = prev.s.players[p], b = g.s.players[p], at = FX.center($(p ? '#foehand' : '#energy'));
       if (b.next > a.next) FX.float(at.x + (p ? 30 : 0), at.y, `+${b.next - a.next} Énergie au prochain tour`, 'name');
       if (b.hand.length > a.hand.length) FX.float(at.x + 40, at.y + (p ? 16 : -34), `+${b.hand.length - a.hand.length} carte`, 'good');
+      if (p && b.tossed > a.tossed) FX.float(at.x + 40, at.y + 16, 'Défausse', 'name');
     }
     const lost = p => gone.some(u => prev.board(p).some(c => c.u === u));
     if (lost(1)) talk('hurt', 'wow'); else if (lost(0)) talk('gloat', 'happy');
     else if (down && hit.some(c => c.p === 1 && g.power(c) < (before.get(c.u)?.[0] ?? 0))) emote('angry');
-    await FX.wait(520);
+    await FX.wait(480);
   } else if (ev.type === 'mega') {
     if (megaPick?.u === ev.u) megaPick = null;
     const n = nodes.get(ev.u);
@@ -540,7 +585,7 @@ function inspect(u, buttons) {
   if (!c) return;
   const f = c.lane >= 0 ? g.formOf(c) : null;
   details(c.id, {card:{power:c.lane >= 0 ? g.power(c) : CARDS[c.id].power + c.mod, pid:c.mega?.pid || f?.pid, name:c.mega?.name},
-    buttons, extra:f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : ''});
+    buttons, extra:statusLines(c) + (f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : '')});
 }
 function tapCard(n) {
   const u = +n.dataset.u, zone = n.dataset.zone;
@@ -564,7 +609,7 @@ function showPeek(target) {
   if (target.matches('.place')) {
     const l = view && hiddenLane !== +target.dataset.lane && view.loc(+target.dataset.lane);
     if (!l) return;
-    html = `<div class="peektext"><h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p></div>`;
+    html = `<div class="peektext"><div class="locart" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p></div>`;
   } else {
     const u = +target.dataset.u, c = u && game && view.board(0).concat(view.board(1), view.s.players[0].hand).find(x => x.u === u);
     const id = c ? c.id : +(target.dataset.id || target.dataset.rm || target.dataset.peek);
@@ -573,7 +618,7 @@ function showPeek(target) {
     const power = !c ? d.power : c.lane >= 0 ? view.power(c) : d.power + c.mod;
     const diff = power - d.power;
     html = cardHTML(id, {power, pid:c?.mega?.pid || form?.pid, name:c?.mega?.name}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${typeTags(id)}</div>
-      <h4>« ${esc(A[id].name)} »</h4>${textOf(id).map(l => `<p><b>${l.when} :</b> ${esc(l.text)}</p>`).join('')}
+      <h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}${statusLines(c)}
       ${form ? `<p>✨ Forme ${esc(form.name)} active</p>` : d.form ? `<p>✨ ${esc(d.form.text)}</p>` : ''}
       ${diff ? `<p class="${diff > 0 ? 'good' : 'bad'}">${diff > 0 ? '+' : ''}${diff} PC en ce moment</p>` : ''}</div>`;
   }
@@ -686,7 +731,7 @@ document.addEventListener('click', e => {
   if (d.lane !== undefined) {
     if (selected) return refuse('Posez la carte dans votre moitié, sous le lieu.', $('#bot' + d.lane));
     const l = view.loc(+d.lane);
-    if (l) sheet(`<h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
+    if (l) sheet(`<div class="locart" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
   }
 });
 document.addEventListener('input', e => menu.input(e));

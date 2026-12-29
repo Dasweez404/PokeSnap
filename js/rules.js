@@ -15,22 +15,22 @@ const A = {};
 // ---- Formes à condition : test(g,c) vrai => forme alternative ----
 const form = (pid, name, bonus, text, test) => ({pid, name, bonus, text, test});
 const FORMS = {
-  746: form(10127,'Banc',6,`Forme Banc (+6 PC) avec au moins 2 alliés ici.`, (g,c) => g.alliesHere(c).length >= 2),
+  746: form(10127,'Banc',4,`Forme Banc (+4 PC) avec au moins 2 alliés ici.`, (g,c) => g.alliesHere(c).length >= 2),
   681: form(10026,'Assaut',5,`Forme Assaut (+5 PC) tant que vous ne gagnez pas ce lieu.`, (g,c) => !g.winning(c.p, c.lane)),
   555: form(10017,'Transe',5,`Forme Transe (+5 PC) dès que ses PC sont réduits.`, (g,c) => c.mod < 0),
-  877: form(10187,'Affamé',3,`Mode Affamé (+3 PC) aux tours pairs.`, (g) => g.s.turn % 2 === 0),
-  778: form(10143,'Démasqué',-1,`Survit au premier K.O. et passe en forme Démasquée (-1 PC).`, (g,c) => !!c.fl.busted),
-  875: form(10185,'Tête Dégel',4,`Survit au premier K.O. et perd sa tête de glace (+4 PC).`, (g,c) => !!c.fl.busted),
-  774: form(10136,'Noyau',5,`Sa carapace se brise (+5 PC) à partir du tour 5.`, (g) => g.s.turn >= 5),
+  877: form(10187,'Affamé',2,`Mode Affamé (+2 PC) aux tours pairs.`, (g) => g.s.turn % 2 === 0),
+  778: form(10143,'Démasqué',-1,`Son déguisement annule la 1re perte de PC, puis il passe en forme Démasquée (-1 PC).`, (g,c) => !!c.fl.busted),
+  875: form(10185,'Tête Dégel',4,`Sa tête de glace annule la 1re perte de PC, puis il la perd (+4 PC).`, (g,c) => !!c.fl.busted),
+  774: form(10136,'Noyau',3,`Sa carapace se brise (+3 PC) à partir du tour 5.`, (g) => g.s.turn >= 5),
   964: form(10256,'Super',5,`Forme Super (+5 PC) dès qu'un allié arrive ici après lui.`, (g,c) => !!c.fl.joined),
   718: form(10120,'Parfaite',6,`Forme Parfaite (+6 PC) si vous perdez un lieu à partir du tour 5.`,
     (g,c) => g.s.turn >= 5 && [0,1,2].some(l => g.losing(c.p, l))),
   648: form(10018,'Danse',3,`Forme Danse (+3 PC) aux tours impairs.`, (g) => g.s.turn % 2 === 1),
   720: form(10086,'Déchaîné',5,`Se déchaîne (+5 PC) au tour 6.`, (g) => g.s.turn >= 6),
-  487: form(10007,'Originelle',3,`Forme Originelle (+3 PC) après le premier K.O. de la partie.`, (g) => g.s.koCount > 0),
+  487: form(10007,'Originelle',3,`Forme Originelle (+3 PC) après la 1re destruction de la partie.`, (g) => g.s.destroyed > 0),
   492: form(10006,'Céleste',4,`Forme Céleste (+4 PC) avec un allié Plante ici.`,
     (g,c) => g.alliesHere(c).some(a => g.typesOf(a).includes(12))),
-  658: form(10117,'Sacha',4,`Forme Sacha (+4 PC) après le K.O. d'un de vos Pokémon.`, (g,c) => g.s.players[c.p].ko.length > 0),
+  658: form(10117,'Sacha',4,`Forme Sacha (+4 PC) quand un de vos Pokémon a été détruit ou défaussé.`, (g,c) => g.s.players[c.p].lost + g.s.players[c.p].tossed > 0),
   845: form(10182,'Gobe-Tout',3,`Gobe une proie (+3 PC) avec un allié Eau ici.`,
     (g,c) => g.alliesHere(c).some(a => g.typesOf(a).includes(11))),
 };
@@ -141,7 +141,7 @@ region = 'Alola';
 loc('Mont Lanakila', '🏔️', 'rule', '#5aa9d6', 'Impossible de jouer ici au tour 6.', {canPlay:g => g.s.turn < 6});
 loc('Jungle Sombrefange', '🌿', 'time', T[12][1], 'Fin de tour : le plus fort perd 2 PC, le plus faible les absorbe.',
   {end:(g,i) => { const all = g.here(i); if (all.length < 2) return; const hi = g.strongest(all), lo = g.weakest(all); if (hi !== lo) { g.boost(hi, -2); g.boost(lo, 2); } }});
-loc('Paradis Æther', '🕊️', 'cont', '#c9b458', 'Les attaques sont sans effet et personne n\'est mis K.O. ici.', {noKo:true});
+loc('Paradis Æther', '🕊️', 'cont', '#c9b458', 'Sanctuaire : ici, aucun PC ne peut baisser et rien n\'est détruit.', {safe:true});
 loc('Canyon de Poni', '🚧', 'rule', '#8d7358', 'Seulement 2 Pokémon par camp ici.', {cap:2});
 loc('Colline Clapotis', '🔌', 'stack', T[13][1], 'Chaque fin de tour : les Électrik ici se chargent de +2 PC.',
   {end:(g,i) => g.here(i).filter(c => is(g, c, 13)).forEach(c => g.boost(c, 2)), power:(g,c) => is(g, c, 13) ? 1 : 0});
@@ -154,12 +154,12 @@ loc('Stade de Winscor', '🏟️', 'rule', '#d9483b', 'Dynamax ! Votre 1er Poké
   {enter:(g,c,i) => { if (once(g, c, i, 'max')) g.boost(c, 2 * (6 - g.s.turn)); }});
 loc('Motorby', '🏭', 'energy', '#c9772a', 'Fin de tour : +1 Énergie aux camps ayant 2 Pokémon ici.',
   {end:(g,i) => both(p => { if (g.side(p, i).length >= 2) g.addEnergy(p, 1); })});
-loc('Kickenham', '🛡️', 'goal', '#6a5a8c', 'Totalisez 20 PC ici : -3 PC à tous les adversaires ici.',
-  goal(20, (g,p,i) => g.total(p, i), (g,p,i) => g.side(1 - p, i).slice().forEach(c => g.boost(c, -3))));
+loc('Kickenham', '🛡️', 'goal', '#6a5a8c', 'Totalisez 16 PC ici : -3 PC à tous les adversaires ici.',
+  goal(16, (g,p,i) => g.total(p, i), (g,p,i) => g.side(1 - p, i).slice().forEach(c => g.boost(c, -3))));
 loc('Corrifey', '🍄', 'cont', '#d67ac0', '+2 PC aux Fée et Psy, -1 PC aux Ténèbres.', {power:(g,c) => is(g, c, 14, 18) ? 2 : is(g, c, 17) ? -1 : 0});
 
 region = 'Hisui';
-loc('Rusti-Cité', '⛑️', 'cont', '#ff7b93', 'Un Pokémon qui arrive ici est soigné et gagne +1 PC.', {enter:(g,c) => { g.cure(c); g.boost(c, 1); }});
+loc('Rusti-Cité', '⛑️', 'cont', '#ff7b93', 'Un Pokémon qui arrive ici est soigné et gagne +1 PC.', {enter:(g,c) => { g.heal(c); g.boost(c, 1); }});
 loc('Plaines Obsidiennes', '🌾', 'rule', '#c9a227', '5 Pokémon possibles par camp ici.', {cap:5});
 loc('Terres Immaculées', '🌪️', 'rule', '#8fb8d0', 'La 1re carte de chaque camp jouée ici est soufflée ailleurs.',
   {enter:(g,c,i) => { if (once(g, c, i, 'blown')) g.push(c); }});
@@ -181,6 +181,8 @@ loc('Grotte des Voleurs', '🌑', 'time', T[17][1], 'Fin de tour : le camp en re
 const CURVE = [0,2.5,4.5,6.5,9,11.5,14.5];  // PC d'une carte dont le talent ne vaudrait rien
 const SHARE = [.15,.37,.59,.77,.91,1.01];   // répartition des coûts par rang de stats
 
+// PT_ADJ (js/balance.js) : correction de PC par carte, mesurée par tools/balance.js
+const ADJ = globalThis.PT_ADJ || {};
 const SPEC = {};
 for (const line of SPECS.trim().split('\n')) {
   const [id, name, spec] = line.split('|');
@@ -192,11 +194,12 @@ rank.forEach(([id, name, types, bst, gen, legend], i) => {
   const cost = 1 + SHARE.findIndex(s => (i + .5) / rank.length < s);
   if (!SPEC[id]) throw new Error('talent manquant : ' + id + ' ' + name);
   const ab = A[id] = Talents.compile(...SPEC[id]);
-  const power = Math.min(18, Math.max(1, Math.round(CURVE[cost] + (legend ? 1 : 0) - Talents.worth(ab) * (.6 + cost * .1))));
-  CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:FORMS[id] || null,
+  const base = CURVE[cost] + (legend ? 1 : 0) - Talents.worth(ab) * (.6 + cost * .1);
+  const power = Math.min(18, Math.max(0, Math.round(base) + (ADJ[id] || 0)));
+  CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:FORMS[id] || null, growth:Talents.growth(ab),
     megas:MEGAS.filter(m => m[0] === id).map(m => ({pid:m[1], name:m[2]}))};
 });
 const textOf = id => Talents.describe(A[id]);
 
-globalThis.PT = {TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, CASTFORM, textOf};
+globalThis.PT = {TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, CASTFORM, textOf, FORMS};
 })();

@@ -31,8 +31,10 @@ function evaluate(g, p) {
   let coming = 0;                                         // énergie que l'adversaire peut encore dépenser
   for (let t = g.s.turn; t <= PT.TURNS; t++) coming += t;
   let points = 0;
+  // PC que les talents « à répétition » devraient encore ajouter
+  const later = (q, i) => left ? g.side(q, i).reduce((s, c) => s + CARDS[c.id].growth, 0) * left * .7 : 0;
   const pr = [0,1,2].map(i => {
-    const sense = g.sense(i), raw = g.total(p, i) - g.total(1 - p, i), diff = raw * sense;
+    const sense = g.sense(i), raw = g.total(p, i) - g.total(1 - p, i) + later(p, i) - later(1 - p, i), diff = raw * sense;
     points += raw;
     const room = g.cap(i) - g.side(1 - p, i).length;
     const threat = room > 0 && sense > 0 ? Math.min(coming * .75, room * 7) : 0;
@@ -40,7 +42,7 @@ function evaluate(g, p) {
   });
   const [a, b, c] = pr;
   const win = a*b + a*c + b*c - 2*a*b*c;
-  const hand = g.s.players[p].hand.reduce((s, x) => s + CARDS[x.id].power, 0);
+  const hand = g.s.players[p].hand.reduce((s, x) => s + CARDS[x.id].power + x.mod, 0);
   const slots = [0,1,2].reduce((s, i) => s + g.cap(i) - g.side(p, i).length, 0);
   return win * 100 + points * (left ? .6 : .05) + (left ? hand * .08 + slots * .4 + g.s.players[p].next : 0);
 }
@@ -79,20 +81,32 @@ function plan(g, p, level = 'expert') {
   return best;
 }
 
-// Deck de 12 : une bonne courbe, un type dominant et au moins deux méga-évolutions possibles.
+// Stratégies qui ne tiennent pas à un type : cartes dont les talents se répondent
+const PLANS = {
+  destruction:/^(D|X renait)|det|sacrifie|mange|boom|ranime/,
+  defausse:/^X|def|jette/,
+  mouvement:/^M|rallie|fuit|\bdep\b|souffle f/,
+};
+const clauses = c => PT.A[c.key].list.map(q => `${q.when} ${q.verb} ${q.per || ''} ${q.target}`);
+const fits = (c, plan) => clauses(c).some(s => plan.test(s) || (plan === PLANS.defausse && s[0] === 'X'));
+
+// Deck de 12 : une bonne courbe, une idée directrice (un type ou une stratégie) et deux méga-évolutions possibles.
 function buildDeck(rand = Math.random) {
   const all = Object.values(CARDS);
   const pick = a => a[Math.floor(rand() * a.length)];
-  const theme = pick(Object.keys(PT.TYPES).map(Number));
+  const type = pick(Object.keys(PT.TYPES).map(Number));
+  const plan = rand() < .25 ? pick(Object.values(PLANS)) : null;
   const deck = [];
   const add = list => { const f = list.filter(c => !deck.includes(c.id)); if (f.length) deck.push(pick(f).id); return f.length; };
-  for (const cost of [3, 5]) add(all.filter(c => c.cost === cost && c.megas.length));
+  // les deux méga-évolutions se trouvent à des coûts variables, pour laisser toutes les cartes sortir
+  const spots = [2, 3, 4, 5, 6];
+  for (let i = 0; i < 2; i++) { const cost = spots.splice(Math.floor(rand() * spots.length), 1)[0]; add(all.filter(c => c.cost === cost && c.megas.length)); }
   const curve = {1:2, 2:3, 3:3, 4:2, 5:1, 6:1};
   for (const [cost, n] of Object.entries(curve)) {
     let have = deck.filter(id => CARDS[id].cost === +cost).length;
     while (have < n) {
       const pool = all.filter(c => c.cost === +cost);
-      const themed = pool.filter(c => c.types.includes(theme));
+      const themed = pool.filter(c => plan ? fits(c, plan) : c.types.includes(type));
       if (!(rand() < .65 && add(themed))) add(pool);
       have++;
     }

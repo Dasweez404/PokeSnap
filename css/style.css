@@ -477,3 +477,62 @@ body:not(.ingame) #toast{bottom:104px}
 .turn,.who small{white-space:nowrap}
 .actions{gap:6px}.actions .partner{width:38px}.actions .energy{flex-wrap:nowrap;white-space:nowrap}.actions .energy i{flex:none;width:6px}
 :root[data-theme=dark] body.ingame{background-color:var(--bg)}
+
+/* ================= statuts, raretés, annonces ================= */
+.card i{display:flex;flex-direction:column-reverse;gap:1cqw}
+.st{display:inline-block;flex:none;width:19cqw;height:19cqw;border-radius:50%;border:2px solid #fff;background-position:center;background-size:72%;background-repeat:no-repeat;text-decoration:none;box-shadow:0 1px 3px #0006}
+.st.poison{background-color:#8e3fc4;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%2210%22%20cy%3D%2214%22%20r%3D%226%22%20fill%3D%22%23fff%22/%3E%3Ccircle%20cx%3D%2217%22%20cy%3D%227%22%20r%3D%223.4%22%20fill%3D%22%23fff%22/%3E%3Ccircle%20cx%3D%227%22%20cy%3D%225%22%20r%3D%222%22%20fill%3D%22%23fff%22/%3E%3C/svg%3E")}
+.st.burn{background-color:#ee6a1f;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23fff%22%20d%3D%22M12%202c1%205%207%207%207%2013a7%207%200%200%201-14%200c0-3%202-5%203-6%200%203%201%204%202%204%201-4-1-6%202-11z%22/%3E%3C/svg%3E")}
+.st.sleep{background-color:#4a8fd6;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%223.2%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M7%207h10L7%2017h10%22/%3E%3C/svg%3E")}
+.st.freeze{background-color:#2fb3c9;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cg%20stroke%3D%22%23fff%22%20stroke-width%3D%222.6%22%20stroke-linecap%3D%22round%22%3E%3Cpath%20d%3D%22M12%203v18M4.2%207.5l15.6%209M19.8%207.5l-15.6%209%22/%3E%3C/g%3E%3C/svg%3E")}
+.peektext .st,.sheet .st{width:17px;height:17px;vertical-align:-4px;margin-right:6px}
+.stline{font-size:13.5px}
+.card.sleep .pic img{filter:grayscale(.75) brightness(.8)!important}
+.card.freeze .pic:after{content:"";position:absolute;inset:0;background:linear-gradient(150deg,#d8f8ffb0,#7fd4f055 45%,#ffffff99 52%,#9fe4ff40);mix-blend-mode:screen;pointer-events:none}
+.card.burn .pic:after{content:"";position:absolute;inset:40% 0 0;background:linear-gradient(#ff8a2f00,#ff6a1f80);pointer-events:none;animation:flicker .7s ease-in-out infinite}
+.card.poison .pic:after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 30% 80%,#b45ae066 0 12%,transparent 13%),radial-gradient(circle at 72% 62%,#b45ae066 0 9%,transparent 10%),linear-gradient(transparent 55%,#7a2fa866);pointer-events:none}
+@keyframes flicker{50%{opacity:.45}}
+.card .pow.neg,.stage .pow.neg{background:repeating-linear-gradient(45deg,#8e1b2a 0 4px,#c92f3f 4px 8px);color:#fff}
+.score.neg{color:var(--red)}
+
+/* légendaires et fabuleux : liseré d'or qui respire */
+.card.legend{border-color:#f2c14e!important}
+.card.legend:after{content:"";position:absolute;inset:0;border-radius:8px;pointer-events:none;z-index:1;box-shadow:inset 0 0 0 1px #fff9,inset 0 0 11cqw 1cqw #ffd84dcc;animation:gild 2.8s ease-in-out infinite}
+@keyframes gild{50%{box-shadow:inset 0 0 0 1px #fff9,inset 0 0 14cqw 2cqw #ff8fd0b0}}
+
+/* dos de carte : l'emblème de la triade */
+.card.facedown{background:#1d2150 url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20140%22%3E%3Crect%20width%3D%22100%22%20height%3D%22140%22%20fill%3D%22%231d2150%22/%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-opacity%3D%22.09%22%20stroke-width%3D%222%22%3E%3Cpath%20d%3D%22M-20%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M-2%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M16%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M34%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M52%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M70%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M88%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M106%200l40%2070-40%2070%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2270%22%20r%3D%2233%22%20fill%3D%22%232c3278%22%20stroke%3D%22%23ffd84d%22%20stroke-width%3D%223%22/%3E%3Cg%20stroke%3D%22%231d2150%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M50%2045l13%2023H37z%22%20fill%3D%22%23ffd84d%22/%3E%3Cpath%20d%3D%22M36%2069l13%2023H23z%22%20fill%3D%22%235de1ff%22/%3E%3Cpath%20d%3D%22M64%2069l13%2023H51z%22%20fill%3D%22%23ff6fae%22/%3E%3C/g%3E%3C/svg%3E") center/cover no-repeat!important;border-color:#ffd84d!important}
+.foehand u{background:#1d2150 url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20140%22%3E%3Crect%20width%3D%22100%22%20height%3D%22140%22%20fill%3D%22%231d2150%22/%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-opacity%3D%22.09%22%20stroke-width%3D%222%22%3E%3Cpath%20d%3D%22M-20%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M-2%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M16%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M34%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M52%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M70%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M88%200l40%2070-40%2070%22/%3E%3Cpath%20d%3D%22M106%200l40%2070-40%2070%22/%3E%3C/g%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2270%22%20r%3D%2233%22%20fill%3D%22%232c3278%22%20stroke%3D%22%23ffd84d%22%20stroke-width%3D%223%22/%3E%3Cg%20stroke%3D%22%231d2150%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M50%2045l13%2023H37z%22%20fill%3D%22%23ffd84d%22/%3E%3Cpath%20d%3D%22M36%2069l13%2023H23z%22%20fill%3D%22%235de1ff%22/%3E%3Cpath%20d%3D%22M64%2069l13%2023H51z%22%20fill%3D%22%23ff6fae%22/%3E%3C/g%3E%3C/svg%3E") center/cover!important}
+.card.facedown:after{display:none}
+
+/* déclencheurs */
+.kw{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;border-radius:6px;padding:1px 7px;margin-right:4px;color:#fff;background:#4a5270;vertical-align:1px}
+.kw.A{background:#d64545}.kw.T{background:#2f7fd0}.kw.F{background:#3f9a4a}.kw.O{background:#c98a12}.kw.P{background:#8a57c4}.kw.E{background:#a8468a}
+.kw.M{background:#1c9a9a}.kw.R{background:#d9661f}.kw.D{background:#4a3a66}.kw.X{background:#6a5443}.kw.H{background:#2f8f74}.kw.Z{background:#b08a1c}
+.talent em{font-size:11.5px;color:var(--mute);margin-right:3px}
+.talent em:before{content:"("}.talent em:after{content:")"}
+.float.kwfloat{font-size:12px;color:#fff;letter-spacing:1px;text-transform:uppercase}
+.cutin{--h1:#888;--h2:#444;position:fixed;left:-4vw;right:-4vw;top:38%;height:104px;z-index:48;pointer-events:none;display:flex;align-items:center;justify-content:center;gap:10px;overflow:hidden;color:#fff;background:linear-gradient(100deg,var(--h2),var(--h1) 55%,var(--h2));border-block:4px solid #fff;rotate:-3deg;box-shadow:0 14px 34px #0009}
+.cutin.foe{rotate:3deg}
+.cutin s{position:absolute;inset:0;text-decoration:none;background:repeating-linear-gradient(115deg,transparent 0 26px,#ffffff26 26px 34px);animation:rush .45s linear infinite}
+@keyframes rush{to{transform:translateX(-72px)}}
+.cutin .sigil{position:relative;flex:none;width:74px;height:74px;display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;text-shadow:0 1px 3px #000c;isolation:isolate}
+.cutin .sigil:before{content:"";position:absolute;inset:-14px;z-index:-1;border-radius:50%;background:repeating-conic-gradient(#ffffffb0 0 9deg,transparent 9deg 30deg);-webkit-mask:radial-gradient(circle,#0000 0 34px,#000 35px 48px,#0000 49px);mask:radial-gradient(circle,#0000 0 34px,#000 35px 48px,#0000 49px);animation:turn 2.4s linear infinite}
+.cutin .sigil:after{content:"";position:absolute;inset:0;z-index:-1;rotate:45deg;border-radius:14px;background:var(--h1);border:3px solid #fff;box-shadow:0 6px 14px #0008}
+.cutin div{position:relative;text-shadow:0 2px 6px #000a;line-height:1.1;max-width:52vw}
+.cutin small{display:block;font-size:12px;font-weight:800;letter-spacing:1px;text-transform:uppercase;opacity:.9}
+.cutin b{font-family:var(--hand);font-weight:800;font-size:clamp(20px,6.4vw,34px)}
+
+/* décors des lieux */
+.place:not(.hidden){background:var(--scene) center/cover no-repeat,var(--card)}
+.place:not(.hidden){height:158px}
+.place:not(.hidden) .info{background:color-mix(in srgb,var(--card) 74%,transparent);backdrop-filter:blur(2px);border-radius:9px;padding:2px 3px;margin:0 1px;box-shadow:0 2px 6px #0003}
+.place:not(.hidden) .info small{-webkit-line-clamp:4;font-size:9.5px;opacity:.95}
+.place.hidden{height:158px}
+.place:not(.hidden) .score{background:color-mix(in srgb,var(--card) 90%,transparent);box-shadow:0 1px 4px #0004}
+.place.winning:not(.hidden) [id^=myscore]{background:var(--ok)}
+.place.losing:not(.hidden) [id^=foescore]{background:var(--red)}
+.place.target:not(.hidden){box-shadow:0 0 0 4px var(--gold2),0 0 18px var(--gold)}
+.bigplace.front{height:auto;justify-content:flex-start;padding:0 14px 16px;overflow:hidden}
+.bigplace .scene{align-self:stretch;margin:0 -14px;height:128px;flex:none;background:var(--scene) center/cover;border-bottom:4px solid #fff}
+.locart{height:96px;border-radius:12px;background:center/cover;margin-bottom:8px}

@@ -57,14 +57,34 @@ PT.Menu = ui => {
   }
 
   function rules() {
+    const kw = (k, text) => `<p class="talent"><b class="kw ${k}">${Talents.WHEN[k][0]}</b> ${text}</p>`;
     sheet(`<h3>Règles</h3>
     <p>6 tours, 3 lieux (révélés aux tours 1 à 3). Au tour N vous avez N Énergie et vous piochez 1 carte.</p>
     <p>Faites glisser une carte sous un lieu, dans votre moitié. Maintenez le doigt sur une carte ou un lieu pour lire son effet.</p>
-    <p>Les lieux viennent de toutes les régions. Chacun indique sa catégorie : révélation, continu, objectif, énergie, cumul, événement ou règle. Maintenez le doigt dessus pour le détail.</p>
-    <p>Les attaques retirent des PC ; un Pokémon n'est K.O. que s'il tombe à 0. « Riposte » se déclenche la première fois qu'il perd des PC.</p>
     <p>Les deux camps jouent en même temps ; le camp en tête révèle en premier. Après le tour 6, gagnez 2 lieux sur 3. En cas d'égalité, le total de PC départage.</p>
+    <h4>Les PC</h4>
+    <p>Les PC (points de combat) ne sont pas des points de vie : ils montent et descendent, même sous zéro, et personne n'est éliminé pour autant.</p>
+    <p>Seuls les effets qui le disent <b>détruisent</b> une carte (elle quitte la partie) ou la <b>défaussent</b> (elle quitte la main). D'autres cartes savent en tirer profit.</p>
+    <h4>Quand un talent se déclenche</h4>
+    ${kw('A', 'au moment où la carte est révélée.')}
+    ${kw('T', 'tant que la carte est en jeu.')}
+    ${kw('F', 'à la fin de chaque tour.')}
+    ${kw('O', 'une seule fois, dès que sa condition est remplie.')}
+    ${kw('P', 'quand vous jouez un autre Pokémon sur son lieu.')}
+    ${kw('E', 'quand l\'adversaire joue un Pokémon sur son lieu.')}
+    ${kw('M', 'quand elle change de lieu.')}
+    ${kw('R', 'la première fois qu\'elle perd des PC.')}
+    ${kw('D', 'quand elle est détruite.')}
+    ${kw('X', 'quand elle est défaussée.')}
+    ${kw('H', 'à chaque fin de tour, tant qu\'elle est dans votre main.')}
+    ${kw('Z', 'juste avant le décompte final.')}
+    <h4>Statuts</h4>
+    <p class="stline"><u class="st poison"></u><b>Poison</b> : -1 PC à chaque fin de tour (Poison et Acier immunisés).</p>
+    <p class="stline"><u class="st burn"></u><b>Brûlure</b> : -2 PC (Feu immunisé).</p>
+    <p class="stline"><u class="st freeze"></u><b>Gel</b> : les PC ne peuvent plus augmenter, jusqu'à la fin du tour suivant (Glace immunisée).</p>
+    <p class="stline"><u class="st sleep"></u><b>Sommeil</b> : aucun talent jusqu'à la fin du tour suivant.</p>
     <p><b>Méga-Évolution :</b> une par partie, sur un de vos Pokémon.</p>
-    <p><b>☠️ Poison :</b> -1 PC par tour (Poison et Acier immunisés).<br><b>🔥 Brûlure :</b> -2 PC (Feu immunisé).<br><b>💤 Sommeil :</b> aucun talent (arrivée, aura, fin de tour) jusqu'à la fin du tour suivant.</p>
+    <p><b>Lieux :</b> chacun indique sa catégorie (révélation, continu, objectif, énergie, cumul, événement ou règle).</p>
     <div class="row"><button class="btn primary" data-close>Compris</button></div>`);
   }
 
@@ -97,17 +117,24 @@ PT.Menu = ui => {
   const norm = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
   const index = new Map();   // texte cherchable par carte, calculé une fois
   const haystack = c => {
-    if (!index.has(c.id)) index.set(c.id, norm([c.name, c.id, A[c.id].name, ...c.types.map(t => TYPES[t][0]), ...textOf(c.id).map(l => l.text),
+    if (!index.has(c.id)) index.set(c.id, norm([c.name, c.id, A[c.id].name, ...c.types.map(t => TYPES[t][0]), ...textOf(c.id).map(l => l.when + ' ' + l.text),
       c.form ? c.form.text : '', c.megas.length ? 'méga' : ''].join(' ')));
     return index.get(c.id);
   };
   const SORTS = {num:['Numéro', c => c.id, null], name:['Nom', c => c.name, null], cost:['Coût', c => c.cost, c => 'Coût ' + c.cost],
     power:['PC', c => c.power, c => c.power + ' PC'], type:['Type', c => c.types[0], c => TYPES[c.types[0]][0]], gen:['Génération', c => c.gen, c => 'Génération ' + c.gen]};
-  const TAGS = {'':'Toutes', deck:'Dans le deck', mega:'Méga possible', form:'Formes', leg:'Légendaires et fabuleux', arrive:'Effet d\'arrivée', talent:'Talent permanent', ko:'Effet de K.O.'};
+  const TAGS = {'':'Toutes', deck:'Dans le deck', mega:'Méga possible', form:'Formes', leg:'Légendaires et fabuleux',
+    k_A:'Arrivée', k_T:'Continu', k_F:'Fin de tour', k_O:'Objectif', k_P:'Renfort', k_E:'Embuscade', k_M:'Mouvement', k_R:'Riposte', k_H:'En main',
+    destroy:'Destruction', discard:'Défausse', move:'Déplacement'};
+  // familles de stratégies, lues dans les talents eux-mêmes
+  const PLAN = {destroy:q => ['sacrifie','mange','boom','detruit','ranime','renait'].includes(q.verb) || q.per === 'det' || q.cond === 'detruit' || q.when === 'D',
+    discard:q => ['defausse','jette'].includes(q.verb) || q.per === 'def' || q.when === 'X',
+    move:q => ['rallie','fuit','souffle','attire'].includes(q.verb) || q.per === 'dep' || q.when === 'M'};
   function matches() {
     const words = norm(filter.q).split(/\s+/).filter(Boolean);
     const tag = {'':() => true, deck:c => deck().ids.includes(c.id), mega:c => c.megas.length, form:c => c.form || c.id === 351, leg:c => c.legend,
-      arrive:c => A[c.id].arrive, talent:c => textOf(c.id).some(l => l.when === 'Talent'), ko:c => A[c.id].ko}[filter.tag];
+      destroy:c => A[c.id].list.some(PLAN.destroy), discard:c => A[c.id].list.some(PLAN.discard), move:c => A[c.id].list.some(PLAN.move)}[filter.tag]
+      || (c => A[c.id].list.some(q => q.when === filter.tag.slice(2)));
     const key = SORTS[filter.sort][1], dir = filter.desc ? -1 : 1;
     return Object.values(CARDS).filter(c => words.every(w => haystack(c).includes(w)) && tag(c) &&
       (!filter.types.size || c.types.some(t => filter.types.has(t))) && (!filter.costs.size || filter.costs.has(c.cost)) && (!filter.gen || c.gen === +filter.gen))

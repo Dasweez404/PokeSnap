@@ -31,15 +31,57 @@ function frame(now) {
       ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (1 - (1 - k) ** 3), 0, 7); ctx.stroke();
       continue;
     }
+    if (p.zap) { zap(p, k); continue; }
     p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.va * dt;
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
-    if (p.shape) ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
+    if (typeof p.shape === 'string') SHAPES[p.shape](p.size * (1 - k * .35), k);
+    else if (p.shape) ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2);
     else { ctx.beginPath(); ctx.arc(0, 0, p.size / 2 * (1 - k * .5), 0, 7); ctx.fill(); }
     ctx.restore();
   }
   ctx.globalAlpha = 1;
   if (parts.length) requestAnimationFrame(frame); else running = false;
 }
+// ---- formes des particules (tracées à l'origine, déjà tournées) ----
+const path = (pts, close = true) => { ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); if (close) ctx.closePath(); };
+const star = (s, n, inner) => { path(Array.from({length:n * 2}, (_, i) => { const a = i * Math.PI / n, r = i % 2 ? s * inner : s; return [Math.cos(a) * r, Math.sin(a) * r]; })); ctx.fill(); };
+const SHAPES = {
+  flame:s => { ctx.beginPath(); ctx.moveTo(0, -s); ctx.quadraticCurveTo(s * .8, -s * .1, s * .45, s * .5); ctx.quadraticCurveTo(0, s, -s * .45, s * .5); ctx.quadraticCurveTo(-s * .8, -s * .1, 0, -s); ctx.fill(); },
+  drop:s => { ctx.beginPath(); ctx.moveTo(0, -s); ctx.quadraticCurveTo(s * .9, s * .2, 0, s * .7); ctx.quadraticCurveTo(-s * .9, s * .2, 0, -s); ctx.fill(); },
+  leaf:s => { ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s * .9, s, 0); ctx.quadraticCurveTo(0, s * .9, -s, 0); ctx.fill(); },
+  bubble:s => { ctx.lineWidth = Math.max(1, s * .22); ctx.beginPath(); ctx.arc(0, 0, s * .7, 0, 7); ctx.stroke(); },
+  hoop:(s, k) => { ctx.lineWidth = Math.max(1, s * .2); ctx.beginPath(); ctx.ellipse(0, 0, s * (.5 + k), s * (.3 + k * .6), 0, 0, 7); ctx.stroke(); },
+  rock:s => { path([[-s * .7, -s * .2], [-s * .2, -s * .7], [s * .6, -s * .4], [s * .7, s * .3], [0, s * .7], [-s * .6, s * .4]]); ctx.fill(); },
+  shard:s => { path([[0, -s], [s * .28, 0], [0, s], [-s * .28, 0]]); ctx.fill(); },
+  flake:s => { ctx.lineWidth = Math.max(1, s * .2); for (let i = 0; i < 3; i++) { const a = i * Math.PI / 3; path([[Math.cos(a) * s, Math.sin(a) * s], [-Math.cos(a) * s, -Math.sin(a) * s]], false); ctx.stroke(); } },
+  star:s => star(s, 5, .45),
+  sparkle:s => star(s * 1.2, 4, .22),
+  spark:s => ctx.fillRect(-s, -s * .14, s * 2, s * .28),
+  arc:s => { ctx.lineWidth = Math.max(1, s * .28); ctx.beginPath(); ctx.arc(0, 0, s, -.9, .9); ctx.stroke(); },
+  swirl:s => { ctx.lineWidth = Math.max(1, s * .3); ctx.beginPath(); ctx.arc(0, 0, s * .7, 0, 4.2); ctx.stroke(); },
+  wisp:s => { ctx.beginPath(); ctx.arc(0, 0, s * .55, 0, 7); ctx.fill(); ctx.globalAlpha *= .5; path([[-s * .5, 0], [0, s * 1.7], [s * .5, 0]]); ctx.fill(); },
+  zed:s => { ctx.lineWidth = Math.max(2, s * .26); path([[-s * .5, -s * .5], [s * .5, -s * .5], [-s * .5, s * .5], [s * .5, s * .5]], false); ctx.stroke(); },
+};
+// éclair : ligne brisée qui se redessine à chaque image
+function zap(p, k) {
+  const {from, to} = p.zap, dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+  for (const [w, c] of [[7 * (1 - k), p.color], [2.5 * (1 - k), '#fff']]) {
+    ctx.lineWidth = w; ctx.strokeStyle = c; ctx.beginPath(); ctx.moveTo(from.x, from.y);
+    for (let i = 1; i < 8; i++) { const j = (Math.random() - .5) * 26; ctx.lineTo(from.x + dx * i / 8 + nx * j, from.y + dy * i / 8 + ny * j); }
+    ctx.lineTo(to.x, to.y); ctx.stroke();
+  }
+}
+// type -> forme, couleurs, façon de voyager
+const STYLE = {
+  0:{shape:'sparkle', c:['#ffd84d','#fff']}, 1:{shape:'star', c:['#fff','#d8d6b0']}, 2:{shape:'spark', c:['#ffb199','#e8453c'], straight:true},
+  3:{shape:'arc', c:['#fff','#c9b8ff']}, 4:{shape:'bubble', c:['#c56ad0','#8b2f9a'], g:-120}, 5:{shape:'rock', c:['#e2bf65','#a9813a'], g:600},
+  6:{shape:'rock', c:['#c9b45c','#8a7a2e'], g:600}, 7:{shape:'leaf', c:['#c4d62a','#7f8c12'], swarm:true}, 8:{shape:'wisp', c:['#a98ad9','#5b4483'], g:-160},
+  9:{shape:'shard', c:['#eef2ff','#9a9ac0'], straight:true}, 10:{shape:'flame', c:['#ffd14d','#ff7a2f','#e8332b'], g:-260}, 11:{shape:'drop', c:['#bfe0ff','#4f86f0'], g:420},
+  12:{shape:'leaf', c:['#9be06a','#3f9a3a'], g:90}, 13:{shape:'spark', c:['#ffe45c','#fff'], bolt:true}, 14:{shape:'hoop', c:['#ff9ec0','#f2457f']},
+  15:{shape:'flake', c:['#e6fbff','#7fd4d8']}, 16:{shape:'swirl', c:['#9a7bff','#4a1fd6']}, 17:{shape:'shard', c:['#8f7a6c','#2b221f']},
+  18:{shape:'sparkle', c:['#ffd3ef','#e37bb8'], g:-60},
+};
+const pickOf = a => a[Math.floor(Math.random() * a.length)];
 function add(p) {
   if (calm || FX.low) return;
   parts.push({t:0, vx:0, vy:0, g:0, a:0, va:0, life:.6, size:6, ...p});
@@ -53,6 +95,48 @@ FX.burst = (x, y, color, n = 16, o = {}) => {
   }
 };
 FX.ring = (x, y, color, size = 60) => add({x, y, color, size, ring:true, life:.5});
+// éclats aux couleurs et aux formes d'un type
+function spray(at, type, n, power = 150, size = 9) {
+  const s = STYLE[type] || STYLE[0];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 7, v = power * (.3 + Math.random());
+    add({x:at.x, y:at.y, color:pickOf(s.c), shape:s.shape, size:size * (.6 + Math.random() * .8), vx:Math.cos(a) * v, vy:Math.sin(a) * v,
+      g:s.g ?? 120, a:Math.random() * 6, va:Math.random() * 8 - 4, life:.35 + Math.random() * .4});
+  }
+}
+// la carte qui agit : un halo de son type
+FX.cast = (at, type) => { const s = STYLE[type] || STYLE[0]; FX.ring(at.x, at.y, s.c[0], at.w * 1.1); spray(at, type, 10, 110, 8); };
+// l'effet voyage jusqu'à sa cible, à la manière du type ; résout à l'impact
+FX.attack = (from, to, type) => new Promise(resolve => {
+  if (calm || FX.low) return resolve();
+  const s = STYLE[type] || STYLE[0];
+  const land = () => { FX.ring(to.x, to.y, s.c[s.c.length - 1], to.w * .9); spray(to, type, 14, 190, 10); resolve(); };
+  if (s.bolt) { add({zap:{from, to}, color:s.c[0], life:.26}); add({x:0, y:0, color:'transparent', life:0}); return setTimeout(land, ms(170)); }
+  const dur = ms(s.straight ? 220 : 340), start = performance.now(), lift = s.straight ? 0 : 36 + Math.random() * 44;
+  const dir = Math.atan2(to.y - from.y, to.x - from.x);
+  let last = 0;
+  const step = now => {
+    const k = Math.max(0, Math.min(1, (now - start) / dur));
+    const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k - Math.sin(Math.PI * k) * lift;
+    if (now - last > 12) {
+      last = now;
+      const j = s.swarm ? 26 : 6;
+      add({x:x + (Math.random() - .5) * j, y:y + (Math.random() - .5) * j, color:pickOf(s.c), shape:s.shape, size:s.shape === 'hoop' ? 13 : 11,
+        a:s.straight || s.shape === 'arc' ? dir : Math.random() * 6, va:s.straight ? 0 : 6, life:.24});
+      add({x, y, color:s.c[0], size:9, life:.14});
+    }
+    if (k < 1) requestAnimationFrame(step); else land();
+  };
+  requestAnimationFrame(step);
+});
+// un statut qui s'abat sur une carte
+FX.status = (x, y, w, kind) => {
+  const s = {poison:{shape:'bubble', c:['#c56ad0','#8b2f9a']}, burn:{shape:'flame', c:['#ffd14d','#ff7a2f']},
+    sleep:{shape:'zed', c:['#bfe0ff','#5aa7e8']}, freeze:{shape:'flake', c:['#e6fbff','#59c8d8']}}[kind];
+  if (!s) return;
+  for (let i = 0; i < 9; i++) add({x:x + (Math.random() - .5) * w, y:y + (Math.random() - .2) * w * .8, t:-i * .05, color:pickOf(s.c), shape:s.shape,
+    size:6 + Math.random() * 8, vy:-40 - Math.random() * 50, vx:(Math.random() - .5) * 30, a:s.shape === 'zed' ? 0 : Math.random() * 6, va:s.shape === 'zed' ? 0 : 2, life:.8});
+};
 FX.confetti = () => {
   for (let i = 0; i < 160; i++) add({x:Math.random() * innerWidth, y:-20, t:-Math.random(), color:['#ffd84d','#e0323f','#2980ef','#3fa129','#ef70ef'][i % 5],
     vx:Math.random() * 120 - 60, vy:80 + Math.random() * 180, g:90, size:8 + Math.random() * 7, life:3, shape:1, va:Math.random() * 12 - 6});

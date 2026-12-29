@@ -1,6 +1,6 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'specs', 'talents', 'rules', 'engine', 'bot']) require(`../js/${f}.js`);
+for (const f of ['data', 'specs', 'talents', 'balance', 'rules', 'engine', 'bot']) require(`../js/${f}.js`);
 const {CARDS, LOCS, Game, Bot} = PT;
 const DECK = 12;
 let seed = 7;
@@ -13,7 +13,20 @@ for (const c of Object.values(CARDS)) {
 }
 for (let i = 0; i < 200; i++) assert.strictEqual(new Set(Bot.buildDeck(rnd)).size, DECK);
 
-// chaque carte doit pouvoir être jouée, méga-évoluée et mise K.O. sans erreur, dans chaque lieu
+// les PC montent et descendent sans détruire ; la destruction est un effet à part
+{
+  const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 3);
+  g.s.lanes.forEach(l => { l.open = false; });
+  const c = g.make(150, 0); g.place(c, 0, 0);
+  g.boost(c, -99);
+  assert(c.lane === 0 && g.power(c) < 0 && !g.s.players[0].lost, 'perdre des PC ne détruit pas');
+  g.boost(c, 200); assert(g.power(c) > 0);
+  assert(g.destroy(c) && c.lane === -1 && g.s.players[0].lost === 1, 'destruction explicite');
+  const d = g.make(354, 0); g.s.players[0].hand.push(d);
+  assert(g.discard(d) && d.lane >= 0 && g.s.players[0].tossed === 1, 'Branette défaussée revient en jeu');
+}
+
+// chaque carte doit pouvoir être jouée, méga-évoluée, déplacée, défaussée et détruite sans erreur, dans chaque lieu
 const ids = Object.keys(CARDS).map(Number);
 ids.forEach((id, n) => {
   const g = Game.create([[id, ...Bot.buildDeck(rnd).slice(1)], Bot.buildDeck(rnd)], n + 1);
@@ -26,8 +39,15 @@ ids.forEach((id, n) => {
   g.playCard(0, c.u, lane);
   if (CARDS[id].megas.length) g.megaEvolve(0, {u:c.u, i:0});
   assert(Number.isFinite(g.power(c)), CARDS[id].name);
-  g.ko(c);
-  for (let i = 0; i < 3; i++) assert(g.side(0, i).length <= g.cap(i), 'capacité');
+  g.boost(c, -3); g.push(c); g.destroy(c);
+  const x = g.make(id, 1); if (g.s.players[1].hand.length < 7) { g.s.players[1].hand.push(x); g.discard(x); }
+  g.endTurn([{}, {}]);
+  for (let p = 0; p < 2; p++) for (let i = 0; i < 3; i++) {
+    assert(g.side(p, i).length <= g.cap(i), 'capacité ' + CARDS[id].name);
+    for (const y of g.side(p, i)) assert(y.lane === i && y.p === p && Number.isFinite(g.power(y)), CARDS[id].name);
+  }
+  const all = [0,1].flatMap(p => [...g.board(p), ...g.s.players[p].hand, ...g.s.players[p].det, ...g.s.players[p].disc, ...g.s.players[p].deck].map(y => y.u));
+  assert(new Set(all).size === all.length, 'carte en double : ' + CARDS[id].name);
 });
 
 // parties complètes : bot expert contre coups aléatoires
