@@ -45,6 +45,20 @@ const BIOMES = {
   dragon:{sky:['#1c2a5c', '#6fb0c8'], draw:r => stars(r, 14) + ridge(r, 70, 40, 4, '#2c3a66') + path('M0 0H38Q52 40 34 70T44 120H0Z', '#1a2240') + path('M200 0H160Q146 46 166 74T154 120H200Z', '#1a2240') + waves(92, '#3f7fb8', 1) + waves(106, '#2d5f94', 1)},
 };
 
+Object.assign(BIOMES, {
+  meadow:{sky:['#c4ec9f'], draw:r => clouds(r, 2, .8) + hills(62, 18, '#8fca5a') + hills(84, 14, '#6aad45', 30) + many(26, () => { const x = r() * W, y = 66 + r() * 50, s = 5 + r() * 9;
+    return path(`M${x.toFixed(1)} ${y.toFixed(1)}q${s.toFixed(1)} ${(-s).toFixed(1)} ${(s * 2).toFixed(1)} 0q${(-s).toFixed(1)} ${s.toFixed(1)} ${(-s * 2).toFixed(1)} 0Z`, '#3f8a3a', .75); })},
+  mind:{sky:['#f7a8c8'], draw:r => many(7, i => circle(100, 52, 128 - i * 17, ['#f48bb8', '#c86bb0', '#f7a8c8'][i % 3])) + many(22, () => circle(r() * W, r() * H, .8 + r() * 2.2, '#fff', .8))},
+  bloom:{sky:['#f9cbe3'], draw:r => clouds(r, 3, .85) + hills(80, 18, '#d98ab6') + hills(100, 12, '#bd6da0', 20) + many(20, () => { const x = r() * W, y = 72 + r() * 44, s = 1.6 + r() * 2.4;
+    return many(5, i => circle(x + Math.cos(i * 1.257) * s, y + Math.sin(i * 1.257) * s, s * .8, '#fff')) + circle(x, y, s * .7, '#ffd84d'); }) + stars(r, 16)},
+  // les deux suivants prennent les couleurs des types
+  prism:{draw:(r, c1, c2) => many(18, i => { const a = i * Math.PI / 9, z = a + Math.PI / 9, far = 190;
+      return poly([[100, 52], [100 + Math.cos(a) * far, 52 + Math.sin(a) * far], [100 + Math.cos(z) * far, 52 + Math.sin(z) * far]], i % 2 ? c2 : '#fff', i % 2 ? .8 : .3); })
+    + many(18, () => { const x = r() * W, y = r() * H, s = 4 + r() * 9; return poly([[x, y - s], [x + s * .6, y], [x, y + s], [x - s * .6, y]], '#fff', .25 + r() * .45); })},
+  print:{sky:['#f3e7cc'], draw:(r, c1, c2) => circle(100, 46, 34, c1, .9) + ridge(r, 86, 34, 5, c2, .55) + waves(84, '#2f3e5c', .9) + waves(96, '#46587d', 1) + waves(108, '#2f3e5c', 1)
+    + many(22, () => circle(r() * W, r() * 70, .6 + r(), '#2f3e5c', .35))},
+});
+
 const BY_PLACE = {
   'Bourg Palette':'town', 'Forêt de Jade':'forest', 'Mont Sélénite':'night', 'Tour Pokémon':'tower', 'Centrale de Kanto':'plant', 'Île Cramoisie':'volcano', 'Casino de Céladopole':'casino', 'Plateau Indigo':'stadium',
   'Bourg Geon':'town', 'Puits Ramoloss':'cave', 'Dojo d\'Irisia':'dojo', 'Ruines d\'Alpha':'ruins', 'Lac Colère':'lake', 'Antre du Dragon':'dragon', 'Tour Carillon':'temple',
@@ -58,16 +72,40 @@ const BY_PLACE = {
   'Mesaledo':'city', 'Zone Zéro':'meteor', 'Forteresse Star':'night', 'Grotte des Voleurs':'cave',
 };
 
+const image = (biome, seed, c1, c2) => {
+  const b = BIOMES[biome];
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${b.sky ? b.sky[0] : c1}"/>${b.draw(rng(seed), c1, c2)}</svg>`;
+  return `url('data:image/svg+xml,${encodeURIComponent(svg)}')`;
+};
 const cache = new Map();
 // image CSS du décor d'un lieu
 function scene(name) {
-  if (!cache.has(name)) {
-    const b = BIOMES[BY_PLACE[name] || 'field'];
-    const r = rng([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7) + 1);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${b.sky[0]}"/>${b.draw(r)}</svg>`;
-    cache.set(name, `url('data:image/svg+xml,${encodeURIComponent(svg)}')`);
-  }
+  if (!cache.has(name)) cache.set(name, image(BY_PLACE[name] || 'field', [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7) + 1));
   return cache.get(name);
 }
-globalThis.Scenes = {scene, BIOMES, BY_PLACE};
+
+// paysages derrière les Pokémon sur les cartes en pleine illustration : selon le type, trois variantes chacun
+const BY_TYPE = {1:['field', 'town'], 2:['dojo', 'stadium'], 3:['sky'], 4:['marsh'], 5:['desert'], 6:['mountain', 'cave'], 7:['meadow', 'forest'],
+  8:['tower', 'void'], 9:['plant', 'city'], 10:['volcano'], 11:['sea', 'lake'], 12:['forest', 'meadow'], 13:['storm', 'plant'], 14:['mind', 'void'],
+  15:['snow'], 16:['dragon', 'meteor'], 17:['night'], 18:['bloom', 'temple']};
+// les variantes au choix d'une carte : son terrain, un autre décor, la nuit, un prisme et une estampe
+const LOOKS = ['Terrain', 'Ailleurs', 'Nuit', 'Prisme', 'Estampe'];
+const rules = new Set();
+let style;
+// nom de la classe qui pose le décor (--deco) ; la règle est écrite à la première demande
+function backdrop(types, colors, id, look = 0) {
+  const [a, b = a] = types, v = id % 3, home = BY_TYPE[a][v % BY_TYPE[a].length];
+  const away = [b !== a && BY_TYPE[b][0], ...BY_TYPE[a], 'field'].find(x => x && x !== home);
+  const night = ['night', 'meteor', 'tower'].find(x => x !== home && x !== away);
+  const biome = [home, away, night, 'prism', 'print'][look] || home;
+  const tinted = biome === 'prism' || biome === 'print';
+  const key = `deco-${biome}-${tinted ? `${a}-${b}` : v}`;
+  if (!rules.has(key)) {
+    rules.add(key);
+    style ||= document.head.appendChild(document.createElement('style'));
+    style.append(`.${key}{--deco:${image(biome, a * 97 + v * 13 + 5, ...colors)}}`);
+  }
+  return key;
+}
+globalThis.Scenes = {scene, backdrop, LOOKS, BIOMES, BY_PLACE};
 })();

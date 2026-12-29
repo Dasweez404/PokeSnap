@@ -38,15 +38,25 @@ FX.gyro = store.get('gyro', true);
 let menu;
 
 // ---------- cartes ----------
+// Pleine illustration : un paysage du type remplit la carte, le Pokémon se détache devant.
+const look = id => store.get('looks', {})[id] || 0;       // variante choisie, carte par carte
+const deco = (id, v = look(id)) => Scenes.backdrop(CARDS[id].types, colors(id), id, v);
+const fullCls = id => store.get('full', true) ? `full ${deco(id)} ` : '';
+function setLook(id, v) {
+  store.set('looks', {...store.get('looks', {}), [id]:v});
+  for (const n of document.querySelectorAll(`[data-mon="${id}"]`)) n.className = n.className.replace(/\bdeco-\S+/, deco(id, v));
+  for (const b of document.querySelectorAll('.looks button')) b.setAttribute('aria-pressed', +b.dataset.look === v);
+  FX.sound('pick');
+}
 const ICONS = {1:'⭐',2:'🥊',3:'🪶',4:'🧪',5:'⛰️',6:'🪨',7:'🐛',8:'👻',9:'⚙️',10:'🔥',11:'💧',12:'🌿',13:'⚡',14:'🔮',15:'❄️',16:'🐉',17:'🌑',18:'✨'};
 const typeTags = id => CARDS[id].types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${ICONS[t]} ${TYPES[t][0]}</span>`).join('');
 const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'Énergie', stack:'Cumul', time:'Événement', rule:'Règle'};
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
-  return `<button class="card ${d.legend ? 'legend ' : ''}${o.cls || ''}" ${o.attr || ''} style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
+  return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
     <em></em><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, d.power)}">${pow}</b>
-    <i></i><span>${esc(o.name || d.name)}</span></button>`;
+    <i></i><span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
 }
 const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
 const STATUS = {
@@ -85,11 +95,13 @@ function details(id, opts = {}) {
   if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, retire les statuts et immunise contre eux.</p>`);
   const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
   const [prev, next] = opts.nav || [];
+  const looks = !store.get('full', true) ? '' : `<div class="looks" role="group" aria-label="Variante de la carte">${Scenes.LOOKS.map((name, i) =>
+    `<button class="${deco(id, i)}" data-look="${i}" data-card="${id}" aria-pressed="${i === look(id)}"><i></i>${name}</button>`).join('')}</div>`;
   sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody"><div class="stage card-art ${d.legend ? 'legend' : ''}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
+    <div class="dbody"><div class="stage card-art ${fullCls(id)}${d.legend ? 'legend' : ''}" data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
         <div class="pic"><img src="${ART(pid)}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
         <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, d.power)}" title="PC">${pow}</b></div>
-      <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${lines.join('')}${opts.extra || ''}
+      <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${looks}${lines.join('')}${opts.extra || ''}
       <div class="row">${prev ? `<button class="btn" data-id="${prev}" aria-label="Carte précédente">←</button>` : ''}${opts.buttons || ''}${next ? `<button class="btn" data-id="${next}" aria-label="Carte suivante">→</button>` : ''}</div></div>`, 'drawer');
 }
 
@@ -175,7 +187,7 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   const status = Object.keys(STATUS).filter(k => c.st[k]).join(' ');
   const before = n._ || {power, pid, status};
   n._ = {power, pid, status};
-  n.className = `card ${cls}${CARDS[c.id].legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
+  n.className = `card ${fullCls(c.id)}${cls}${CARDS[c.id].legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
   const img = n.querySelector('img');
   if (!img.src.endsWith(`/${pid}.png`)) { img.src = ART(pid); n.style.setProperty('--art', `url(${ART(pid)})`); }
   img.loading = 'eager';
@@ -184,7 +196,7 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   p.textContent = power;
   p.className = 'pow ' + trend(power, CARDS[c.id].power);
   n.querySelector('i').innerHTML = badges(c.st);
-  n.querySelector('span').textContent = m?.name || CARDS[c.id].name;
+  n.querySelector('span strong').textContent = m?.name || CARDS[c.id].name;
   if (downs.has(c.u)) n.classList.add('facedown');
   const gained = status.split(' ').filter(x => x && !before.status.includes(x));
   return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null, status:gained[0] || (before.status && !status ? 'heal' : null)};
@@ -772,7 +784,7 @@ function journal() {
   const turns = new Map();
   for (const e of view.s.log) turns.set(e.n, [...(turns.get(e.n) || []), e]);
   sheet(`<div class="dh"><h2>Journal</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody log">${[...turns].reverse().map(([n, list]) => `<h4>Tour ${n}</h4>${list.map(e => `<p class="${e.p === 0 ? 'mine' : e.p === 1 ? 'them' : ''}">${esc(e.t)}</p>`).join('')}`).join('')}</div>`, 'drawer');
+    <div class="dbody log">${[...turns].reverse().map(([n, list]) => `<h4>Tour ${n}</h4>${list.map(e => `<p class="${e.p === 0 ? 'mine' : e.p === 1 ? 'them' : ''}">${esc(e.p === 1 && e.other ? e.other : e.t)}</p>`).join('')}`).join('')}</div>`, 'drawer');
 }
 function askAbandon() {
   sheet(`<h3>Abandonner la partie ?</h3><p class="center">Elle comptera comme une défaite.</p>
@@ -1122,6 +1134,7 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'mute' || d.go === 'mute') return toggleMute();
   if ('close' in d) return dismiss();
+  if (d.look !== undefined) return setLook(+d.card, +d.look);
   if (d.go === 'online') return lobby();
   if (d.go === 'host') return hostRoom();
   if (d.go === 'join') return joinRoom();

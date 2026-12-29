@@ -46,7 +46,7 @@ Sont incluses les espèces sans évolution suivante (chaque branche compte) ains
 | `js/ui.js` | partie : glisser-déposer, appui long, révélations |
 | `js/menu.js` | accueil, decks, options |
 | `js/fx.js` | particules par type, textes flottants, sons |
-| `js/scenes.js` | décors des lieux, composés en SVG (dessins originaux) |
+| `js/scenes.js` | décors des lieux et des cartes « full art » (variantes au choix), composés en SVG (dessins originaux) |
 | `js/trainers.js` | les dresseurs adverses, leurs Pokémon et leurs répliques |
 | `js/vendor/` | PeerJS |
 | `css/style.css` | habillage et animations |
