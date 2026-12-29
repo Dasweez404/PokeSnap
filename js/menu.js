@@ -52,7 +52,7 @@ PT.Menu = ui => {
     const ids = deck().ids.length >= 5 ? deck().ids : DEX.map(r => r[0]);
     const fan = ids.slice().sort(() => Math.random() - .5).slice(0, 3);
     const s = stats(), ready = deck().ids.length === SIZE, pick = ui.chosen();
-    const sv = ui.saved(), on = sv && !sv.state.over, live = ui.duelInfo();
+    const sv = ui.saved(), on = sv && !sv.state.over, live = ui.duelInfo(), lg = ui.league();
     screen(`<div class="home"><div class="home-a">
       <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>${icon('pencil')}</i></button>
       <section class="hero"><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 1}`})).join('')}</div></section>
@@ -65,6 +65,7 @@ PT.Menu = ui => {
           <p class="under"><button class="link" data-go="askduel">Abandonner</button></p>`
         : `<button class="playbtn online" data-go="online"><b>DUEL</b><small>en ligne, à deux</small></button><p class="under"></p>`}
       </div>
+      <button class="playbtn league-btn" data-go="league"><b>LIGUE POKÉMON</b><small>${lg ? `${lg.region} · duel ${lg.stage}/${lg.total} contre ${lg.foe}` : 'Un deck qui grandit, neuf régions'}</small></button>
       <h2 class="row2">Ton adversaire${pick === 'random' ? '' : `<button class="link" data-foe="random">${icon('dice')} Au hasard</button>`}</h2>${oppoCard(pick)}
       <h2>Ton deck</h2>
       <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt' : deck().ids.length + '/12'}</span></span>
@@ -105,6 +106,7 @@ PT.Menu = ui => {
   function rules() {
     const kw = (k, text) => `<p class="talent"><b class="kw ${k}">${Talents.WHEN[k][0]}</b> ${text}</p>`;
     sheet(`<h3>Règles</h3>
+    ${document.body.classList.contains('ingame') ? '' : `<button class="btn primary big" data-go="lesson">${icon('play')} Partie guidée</button>`}
     <p>6 tours, 3 lieux (révélés aux tours 1 à 3). Au tour N vous avez N Énergie et vous piochez 1 carte.</p>
     <p>Faites glisser une carte sous un lieu, dans votre moitié. Maintenez le doigt sur une carte ou un lieu pour lire son effet.</p>
     <p>Les deux camps jouent en même temps ; le camp en tête révèle en premier. Après le tour 6, gagnez 2 lieux sur 3. En cas d'égalité, le total de PC départage.</p>
@@ -131,6 +133,9 @@ PT.Menu = ui => {
     <p class="stline"><u class="st sleep"></u><b>Sommeil</b> : aucun talent jusqu'à la fin du tour suivant.</p>
     <p><b>Méga-Évolution :</b> une par partie, sur un de vos Pokémon.</p>
     <p><b>Lieux :</b> chacun indique sa catégorie (révélation, continu, objectif, énergie, cumul, événement ou règle).</p>
+    <p>Touchez une carte posée pour voir d'où viennent ses PC.</p>
+    <h4>La Ligue</h4>
+    <p>Une aventure par région. Vous partez avec un partenaire et onze Pokémon modestes ; chaque victoire permet d'en capturer un ou d'en entraîner un. Trois vies, dont une rendue à mi-parcours et après le dernier badge.</p>
     <div class="row"><button class="btn primary" data-close>Compris</button></div>`);
   }
 
@@ -339,7 +344,7 @@ PT.Menu = ui => {
     store.set('stats', s);
   }
   // au chargement : retour à l'écran qu'on avait quitté
-  const restore = () => ({deck:collection, options}[store.get('tab', 'home')] || home)();
+  const restore = () => ({deck:collection, options, league:ui.openLeague}[store.get('tab', 'home')] || home)();
   const setName = name => { if (name?.trim()) { me.name = name.trim().slice(0, 14); store.set('me', me); } };
   return {home, restore, click, input, record, stats, quickOptions, setName, deckIds:() => deck().ids, deckName:() => deck().name, profile:() => me};
 };

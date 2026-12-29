@@ -124,7 +124,7 @@ const VERB = {
   fige:{text:(n,k) => `fige ${direct(k)} (plus aucun gain de PC)`, run:(g,c,l) => each(l).forEach(x => g.freeze(x)), value:(n,w) => .9 * w},
   soin:{text:(n,k) => k === 'moi' ? 'retrouve ses PC perdus et se soigne' : `rend leurs PC perdus et soigne ${direct(k).replace(/^tous /, '')}`,
     run:(g,c,l) => each(l).forEach(x => g.heal(x)), value:(n,w) => .7 * w},
-  reset:{text:(n,k) => `annule les bonus de PC de ${direct(k)}`, run:(g,c,l) => each(l).forEach(x => { if (x.mod > 0) x.mod = 0; }), value:(n,w) => w},
+  reset:{text:(n,k) => `annule les bonus de PC de ${direct(k)}`, run:(g,c,l) => each(l).forEach(x => g.shift(x, -Math.max(0, x.mod))), value:(n,w) => w},
   vole:{text:(n,k) => `vole ${n} PC ${TARGET[k][0]}`, run:(g,c,l,n) => each(l).forEach(x => { const had = x.mod; g.boost(x, -n); g.boost(c, had - x.mod); }), value:(n,w) => n * 1.8 * w},
   copie:{text:(n,k) => `prend les PC de ${direct(k)} s'ils sont supérieurs`, run:(g,c,l) => each(l).forEach(x => g.boost(c, Math.max(0, g.power(x) - g.power(c)))), value:() => 2.5},
   echange:{text:(n,k) => `échange ses PC avec ${direct(k)}`, run:(g,c,l) => each(l).forEach(x => { const d = g.power(x) - g.power(c); g.boost(c, d); g.boost(x, -d); }), value:() => 3},
@@ -144,14 +144,14 @@ const VERB = {
   boom:{text:() => 'se détruit', self:true, value:() => -3, run:(g,c) => g.destroy(c)},
   ranime:{text:() => 'ramène ici votre dernier Pokémon détruit', self:true, value:() => 2,
     run:(g,c) => { const x = g.s.players[c.p].det.filter(y => y !== c).pop(), to = laneOf(c);
-      if (x && to >= 0 && !g.full(c.p, to)) { g.cure(x); x.mod = Math.max(0, x.mod); g.place(x, c.p, to); } }},
+      if (x && to >= 0 && !g.full(c.p, to)) { g.cure(x); g.shift(x, Math.max(0, -x.mod)); g.place(x, c.p, to); } }},
   renait:{text:n => `revient en jeu avec +${n} PC (une fois)`, self:true, value:n => 2 + .7 * n,
     run:(g,c,l,n) => { if (c.fl.back) return; const last = c.fl.lastLane;
       const to = last !== undefined && !g.full(c.p, last) ? last : g.pick([0,1,2].filter(i => !g.full(c.p, i)));
-      if (to === null) return; c.fl.back = 1; c.mod = Math.max(0, c.mod); g.place(c, c.p, to); g.boost(c, n); }},
+      if (to === null) return; c.fl.back = 1; g.shift(c, Math.max(0, -c.mod)); g.place(c, c.p, to); g.boost(c, n); }},
   essaime:{text:() => 'place une copie de lui dans un autre lieu (une fois)', self:true, value:() => 3.5,
     run:(g,c) => { const to = g.pick(g.otherLanes(laneOf(c)).filter(i => !g.full(c.p, i))); if (c.fl.split || to === null) return;
-      const x = g.make(c.id, c.p); c.fl.split = x.fl.split = 1; x.mod = c.mod; g.place(x, c.p, to); }},
+      const x = g.make(c.id, c.p, c.lv); c.fl.split = x.fl.split = 1; x.mod = c.mod; if (c.log) x.log = c.log.map(e => [...e]); g.place(x, c.p, to); }},
   dupe:{text:() => 'copie dans votre main l\'adversaire le plus fort ici', self:true, value:() => 2.5,
     run:(g,c) => { const x = g.strongest(foes(g,c).filter(f => !f.tok)); if (x) g.give(c.p, x.id); }},
   defausse:{text:n => `défaussez ${cards(n)} au hasard`, self:true, value:n => -1.8 * n,

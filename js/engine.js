@@ -15,7 +15,7 @@ class Game {
     const g = new Game(s);
     for (const l of g.shuffle(LOCS.map((_, i) => i)).slice(0, 3)) s.lanes.push({loc:l, open:false, fl:{}, cards:[[], []]});
     // det : Pokémon détruits ; disc : cartes défaussées ; lost, tossed, moves : compteurs de la partie
-    s.players = decks.map((d, p) => ({deck:g.shuffle(d.map(id => g.make(id, p))), hand:[], det:[], disc:[], lost:0, tossed:0, moves:0, energy:0, next:0, mega:false}));
+    s.players = decks.map((d, p) => ({deck:g.shuffle(d.map(e => e.id ? g.make(e.id, p, e.lv) : g.make(e, p))), hand:[], det:[], disc:[], lost:0, tossed:0, moves:0, energy:0, next:0, mega:false}));
     g.draw(0, 3); g.draw(1, 3);
     g.startTurn();
     return g;
@@ -33,7 +33,8 @@ class Game {
   rand() { let x = this.s.seed; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.s.seed = x >>> 0; return this.s.seed / 4294967296; }
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   pick(a) { return a.length ? a[Math.floor(this.rand() * a.length)] : null; }
-  make(id, p) { return {u:++this.s.uid, id, p, lane:-1, mod:0, st:{}, fl:{}, off:0, mega:null}; }
+  // `lv` : PC permanents (entraînement dans la Ligue, niveau du dresseur adverse)
+  make(id, p, lv) { return {u:++this.s.uid, id, p, lane:-1, mod:0, st:{}, fl:{}, off:0, mega:null, ...(lv && {lv})}; }
   // journal de la partie : texte, camp concerné (s'il y en a un), tour
   // `other` : ce que l'adversaire du camp `p` lit à la place (ce qui doit lui rester caché)
   say(t, p, other) { this.s.log.push({t, p, n:this.s.turn, ...(other && {other})}); }
@@ -43,6 +44,7 @@ class Game {
   typesOf(c) { return this.card(c).types; }
   ability(c) { return c.tok ? PLAIN : A[CARDS[c.id].key]; }
   cost(c) { return Math.max(0, this.card(c).cost - c.off); }
+  base(c) { return this.card(c).power + (c.lv || 0); }
   weakTo(c, atk) { return atk.some(a => (STRONG[a] || []).some(t => this.typesOf(c).includes(t))); }
   loc(i) { return this.s.lanes[i].open ? LOCS[this.s.lanes[i].loc] : null; }
   cap(i) { return this.loc(i)?.cap ?? 4; }
@@ -78,7 +80,7 @@ class Game {
   }
   // PC sans les effets qui dépendent du score du lieu (évite la récursion)
   power(c) {
-    let v = this.card(c).power + c.mod + (c.mega ? MEGA_BONUS : 0);
+    let v = this.base(c) + c.mod + (c.mega ? MEGA_BONUS : 0);
     if (c.lane < 0) return v;
     const form = this.formOf(c);
     if (form) v += form.bonus;
@@ -95,6 +97,26 @@ class Game {
     }
     return v;
   }
+  // Détail des PC pour le joueur : [origine, valeur]. Même calcul que power(), ligne par ligne.
+  explain(c) {
+    const rows = [['Base', this.card(c).power]];
+    const add = (why, n) => { if (!n) return; const e = rows.find(r => r[0] === why); if (e) e[1] += n; else rows.push([why, n]); };
+    add(c.p ? 'Niveau du dresseur' : 'Entraînement', c.lv);
+    add('Méga-Évolution', c.mega ? MEGA_BONUS : 0);
+    for (const [why, n] of c.log || []) add(why === this.name(c) ? 'Son talent' : why, n);
+    if (c.lane < 0) return rows;
+    const form = this.formOf(c);
+    if (form) add('Forme ' + form.name, form.bonus);
+    const l = this.loc(c.lane);
+    if (l?.power) add(l.name, l.power(this, c));
+    const ab = this.ability(c);
+    if (ab.self && !this.muted(c)) add('Son talent', ab.self(this, c));
+    for (const src of this.board(0).concat(this.board(1))) {
+      const a = this.ability(src);
+      if (a.aura && src !== c && !this.muted(src)) add(this.name(src), a.aura(this, src, c));
+    }
+    return rows;
+  }
   total(p, i) { return this.side(p, i).reduce((s, c) => s + this.power(c), 0); }
   winning(p, i) { return this.leader(i) === p; }
   losing(p, i) { return this.leader(i) === 1 - p; }
@@ -103,13 +125,22 @@ class Game {
   leader(i) { const d = (this.total(0, i) - this.total(1, i)) * this.sense(i); return d > 0 ? 0 : d < 0 ? 1 : -1; }
 
   // ---- actions ----
+  // qui agit en ce moment (carte, lieu, statut) : sert au détail des PC
+  as(why, fn) { const before = this.why; this.why = why; try { return fn(); } finally { this.why = before; } }
+  // tout changement permanent passe ici : c.mod et le total de c.log restent égaux
+  shift(c, n) {
+    if (!n) return;
+    c.mod += n;
+    const why = this.why || 'Effet', log = (c.log ||= []), e = log.find(x => x[0] === why);
+    if (!e) log.push([why, n]); else if (!(e[1] += n)) log.splice(log.indexOf(e), 1);
+  }
   // seule porte d'entrée des gains et pertes de PC
   boost(c, n) {
     if (!c || !n) return 0;
-    if (n > 0) { if (c.st.freeze) return 0; c.mod += n; return n; }
+    if (n > 0) { if (c.st.freeze) return 0; this.shift(c, n); return n; }
     if (this.sturdy(c)) return 0;
     if (c.lane >= 0 && (c.id === 778 || c.id === 875) && !c.fl.busted) { c.fl.busted = 1; return 0; }
-    c.mod += n;
+    this.shift(c, n);
     this.hurt(c);
     return n;
   }
@@ -119,7 +150,7 @@ class Game {
     return this.side(c.p, c.lane).some(x => this.ability(x).shield && !this.muted(x));
   }
   // Riposte : la première fois qu'un Pokémon en jeu perd des PC
-  hurt(c) { if (c.lane < 0 || c.fl.hurt) return; const ab = this.ability(c); if (ab.hurt && !this.muted(c)) { c.fl.hurt = 1; ab.hurt(this, c); } }
+  hurt(c) { if (c.lane < 0 || c.fl.hurt) return; const ab = this.ability(c); if (ab.hurt && !this.muted(c)) { c.fl.hurt = 1; this.as(this.name(c), () => ab.hurt(this, c)); } }
   weakened() { return this.board(0).concat(this.board(1)).filter(c => c.mod < 0).length; }
   hasStatus(c) { return !!(c.st.poison || c.st.burn || c.st.sleep || c.st.freeze); }
   immune(c) {
@@ -127,11 +158,11 @@ class Game {
     return c.lane >= 0 && this.side(c.p, c.lane).some(x => this.ability(x).guard && !this.muted(x));
   }
   poison(c) { if (c && !this.immune(c) && !this.typesOf(c).some(t => t === 4 || t === 9)) c.st.poison = 1; }
-  burn(c) { if (c && !c.st.burn && !this.immune(c) && !this.typesOf(c).includes(10)) { c.st.burn = 1; this.boost(c, -2); } }
+  burn(c) { if (c && !c.st.burn && !this.immune(c) && !this.typesOf(c).includes(10)) { c.st.burn = 1; this.as('Brûlure', () => this.boost(c, -2)); } }
   sleep(c) { if (c && !this.immune(c)) c.st.sleep = 2; }
   freeze(c) { if (c && !this.immune(c) && !this.typesOf(c).includes(15)) c.st.freeze = 2; }
-  cure(c) { if (!c) return; if (c.st.burn) c.mod += 2; c.st = {}; }
-  heal(c) { if (!c) return; this.cure(c); c.mod = Math.max(0, c.mod); }
+  cure(c) { if (!c) return; if (c.st.burn) this.as('Brûlure', () => this.shift(c, 2)); c.st = {}; }
+  heal(c) { if (!c) return; this.cure(c); this.as('Soin', () => this.shift(c, Math.max(0, -c.mod))); }
   draw(p, n) {
     const pl = this.s.players[p], got = [];
     while (n-- > 0 && pl.deck.length && pl.hand.length < HAND_MAX) { const c = pl.deck.pop(); pl.hand.push(c); got.push(c); }
@@ -169,7 +200,7 @@ class Game {
     this.remove(c); this.place(c, c.p, to);
     this.s.players[c.p].moves++;
     const ab = this.ability(c);
-    if (ab.moved && !this.muted(c)) ab.moved(this, c);
+    if (ab.moved && !this.muted(c)) this.as(this.name(c), () => ab.moved(this, c));
     return true;
   }
   push(c) {
@@ -190,7 +221,7 @@ class Game {
     this.say(`${this.name(c)} est détruit.`, c.p);
     c.st = {};
     c.mega = null;
-    if (ab.destroyed && !quiet) ab.destroyed(this, c);
+    if (ab.destroyed && !quiet) this.as(this.name(c), () => ab.destroyed(this, c));
     return true;
   }
   discard(c) {
@@ -202,7 +233,7 @@ class Game {
     pl.disc.push(c);
     this.say(`${this.name(c)} est défaussé.`, c.p);
     const ab = this.ability(c);
-    if (ab.discarded) ab.discarded(this, c);
+    if (ab.discarded) this.as(this.name(c), () => ab.discarded(this, c));
     return true;
   }
   canPlay(p, c, i, pending = 0) {
@@ -220,7 +251,7 @@ class Game {
         if (fl['goal' + p] || goal.progress(this, p, i) < goal.need) continue;
         fl['goal' + p] = 1;
         this.say(`Objectif rempli : ${this.loc(i).name}.`, p);
-        goal.reward(this, p, i);
+        this.as(this.loc(i).name, () => goal.reward(this, p, i));
         this.emit('loc', {lane:i, goal:p});
       }
     }
@@ -235,7 +266,7 @@ class Game {
   trigger(c, fn, when, x) {
     const lane = c.lane;
     this.say(`${this.name(c)} active « ${this.ability(c).name} ».`, c.p);
-    fn(this, c, x);
+    this.as(this.name(c), () => fn(this, c, x));
     this.emit('ability', {u:c.u, lane, when});
   }
 
@@ -249,7 +280,7 @@ class Game {
       const l = LOCS[lane.loc];
       this.say(`Lieu révélé : ${l.name}.`);
       this.emit('reveal', {lane:s.turn - 1});
-      if (l.reveal) { l.reveal(this, s.turn - 1); this.emit('loc', {lane:s.turn - 1}); }
+      if (l.reveal) { this.as(l.name, () => l.reveal(this, s.turn - 1)); this.emit('loc', {lane:s.turn - 1}); }
     }
     s.players.forEach((pl, p) => {
       pl.energy = s.turn + pl.next; pl.next = 0;
@@ -289,7 +320,7 @@ class Game {
     this.say(`${CARDS[c.id].name} arrive : ${this.loc(i)?.name ?? 'lieu caché'}.`, p);
     const l = this.loc(i);
     this.emit('play', {u:c.u, p, lane:i});
-    if (l?.enter) { l.enter(this, c, i); this.emit('loc', {lane:i}); }
+    if (l?.enter) { this.as(l.name, () => l.enter(this, c, i)); this.emit('loc', {lane:i}); }
     const ab = this.ability(c);
     if (ab.arrive && c.lane >= 0 && !this.muted(c)) this.trigger(c, ab.arrive, 'A');
     // Renfort (mes autres Pokémon ici) puis Embuscade (ceux d'en face)
@@ -313,10 +344,10 @@ class Game {
       const ab = this.ability(c);
       if (ab.end && c.lane >= 0 && !this.muted(c)) this.trigger(c, ab.end, 'F');
     }
-    for (const p of order) for (const c of this.s.players[p].hand.slice()) this.ability(c).hand?.(this, c);
-    for (let i = 0; i < 3; i++) if (this.loc(i)?.end) { this.loc(i).end(this, i); this.emit('loc', {lane:i}); }
+    for (const p of order) for (const c of this.s.players[p].hand.slice()) this.as(this.name(c), () => this.ability(c).hand?.(this, c));
+    for (let i = 0; i < 3; i++) if (this.loc(i)?.end) { this.as(this.loc(i).name, () => this.loc(i).end(this, i)); this.emit('loc', {lane:i}); }
     for (const c of this.board(0).concat(this.board(1))) {
-      if (c.st.poison) this.boost(c, -1);
+      if (c.st.poison) this.as('Poison', () => this.boost(c, -1));
       for (const k of ['sleep', 'freeze']) if (c.st[k] && !--c.st[k]) delete c.st[k];
     }
     this.checkGoals();

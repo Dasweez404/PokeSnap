@@ -42,7 +42,7 @@ function evaluate(g, p) {
   });
   const [a, b, c] = pr;
   const win = a*b + a*c + b*c - 2*a*b*c;
-  const hand = g.s.players[p].hand.reduce((s, x) => s + CARDS[x.id].power + x.mod, 0);
+  const hand = g.s.players[p].hand.reduce((s, x) => s + g.base(x) + x.mod, 0);
   const slots = [0,1,2].reduce((s, i) => s + g.cap(i) - g.side(p, i).length, 0);
   return win * 100 + points * (left ? .6 : .05) + (left ? hand * .08 + slots * .4 + g.s.players[p].next : 0);
 }

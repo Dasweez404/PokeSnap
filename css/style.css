@@ -796,3 +796,72 @@ body:not(.ingame) #toast{top:auto;bottom:104px}
 .stage.own~.looks{display:none}
 .picrow{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px 0}
 .picrow [hidden]{display:none}
+
+/* ---------- détail des PC ---------- */
+.why{display:grid;grid-template-columns:1fr auto;gap:1px 0;margin:8px 0 4px;padding:6px 10px;border-radius:10px;background:var(--bg);font-size:13px;text-align:left}
+.why dt,.why dd{margin:0}.why dd{font-weight:800;text-align:right}
+.why .good{color:var(--ok)}.why .bad{color:var(--red)}
+.why .tot{border-top:2px solid var(--line);padding-top:2px;font-weight:800}
+
+/* un allié invoqué : plus petit, cadre en pointillés */
+.card.token{border-style:dashed!important}
+.card.token .pic img{inset:15% 17% 19%;width:66%;height:66%}
+
+/* ---------- Ligue ---------- */
+.playbtn.league-btn{display:block;width:100%;background:var(--card);color:var(--ink);border:3px solid var(--gold);margin:0;padding:10px}
+.playbtn.league-btn b{font-size:22px;letter-spacing:2px}.playbtn.league-btn small{color:var(--mute)}
+.league h2{margin:0;font-size:24px;text-align:left}
+.league h3{margin:10px 0 0;font-size:16px;text-align:left}
+.league p{margin:0;text-align:left}
+.muted{color:var(--mute)}
+.btn.big{font-size:18px;padding:14px;width:100%}
+.lg-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hearts{display:inline-flex;gap:3px;flex:none}
+.hearts i{display:grid;color:var(--line);font-style:normal}.hearts i .ic{width:20px;height:20px;fill:currentColor}
+.hearts i.on{color:var(--red)}
+.badges{display:flex;justify-content:space-between;gap:4px}
+.badges svg{flex:1;min-width:0;max-width:40px;aspect-ratio:1;fill:none;stroke:var(--line);stroke-width:2;stroke-linejoin:round}
+.badges svg.won{fill:var(--c);stroke:var(--c)}
+.regions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.region{display:flex;flex-direction:column;align-items:center;gap:2px;background:var(--card);border:2px solid var(--line);border-top:6px solid var(--c);border-radius:14px;padding:8px 4px;min-width:0}
+.region .face{width:58px;height:58px}
+.region b{font-size:15px}.region small{font-size:11.5px;color:var(--mute)}
+.region em{display:flex;align-items:center;gap:3px;font-style:normal;font-size:11.5px;font-weight:800;color:var(--ok)}
+.region .hearts i .ic,.region em .ic{width:13px;height:13px}
+.offer{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:2px solid var(--line);border-radius:16px;padding:10px;text-align:left}
+.offer>.card{width:108px;flex:none}
+.offer>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.offer h4{margin:0;font-size:17px;display:flex;flex-direction:column}.offer h4 small{font-size:12px;font-weight:600;color:var(--mute)}
+.offer .talent{margin:0;font-size:13px}
+.offer .btn{align-self:flex-start;padding:7px 14px}
+.lg-deck{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.lg-deck .slot{position:relative;min-width:0}
+.lg-deck .lvtag{display:block;text-align:center;font-weight:800;color:var(--ok);font-size:12px}
+.lg-next{display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--line);border-left:8px solid var(--c);border-radius:16px;padding:10px 12px;text-align:left}
+.lg-next .face{width:74px;height:74px}
+.lg-next div{display:flex;flex-direction:column;min-width:0;line-height:1.25}.lg-next b{font-size:20px}.lg-next small{color:var(--mute);font-size:12px}
+.lg-next .aces img{width:34px;height:34px;object-fit:contain}
+.league .won{font-weight:800;color:var(--ok)}
+.route{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.route li{display:flex;align-items:center;gap:10px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:6px 10px;text-align:left}
+.route li.now{border-color:var(--c);border-width:3px}
+.route li.locked{opacity:.55}.route li.locked .face{filter:grayscale(1)}
+.route .face{width:40px;height:40px}
+.route span{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.2}.route small{color:var(--mute);font-size:11.5px}
+.route>li>.ic{color:var(--ok)}
+.league .link{align-self:center}
+
+/* ---------- partie guidée ---------- */
+.coach{align-self:center;width:100%;max-width:420px;min-height:86px;margin:4px 0 0;background:var(--card);border:3px solid var(--gold);border-radius:16px;padding:6px 12px;text-align:center}
+.table.lesson .bubble{display:none}
+.coach small{display:block;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
+.coach p{margin:2px 0 0;font-size:14.5px;line-height:1.35;font-weight:600}
+.table[data-coach=drop] .cards.mine{outline:3px dashed var(--gold2);outline-offset:-3px;border-radius:14px}
+.table[data-coach=end] #endbtn,.table[data-coach=mega] #megabtn{outline:4px solid var(--gold2);outline-offset:2px;animation:pulse 1.2s ease-in-out infinite}
+@media (orientation:portrait) and (min-height:701px){.table.lesson{--cw:max(40px,min(calc((min(100vw,900px) - 48px) / 6),calc((100dvh - 552px) / 5.9)))}}
+/* petit écran : le conseil se pose sur l'en-tête, entre pause et vitesse */
+@media (orientation:portrait) and (max-height:700px){.coach{position:absolute;top:0;left:54px;right:54px;width:auto;margin:0 auto;min-height:0;z-index:8;pointer-events:none;padding:3px 8px}
+  .coach small{display:none}.coach p{font-size:11.5px;line-height:1.25;margin:0}}
+/* paysage : dans la colonne de la main, sous les cartes */
+@media (orientation:landscape){.coach{position:fixed;right:8px;bottom:8px;width:clamp(122px,15vw,230px);min-height:0;z-index:8;pointer-events:none;padding:5px 7px}
+  .coach small{font-size:9px}.coach p{font-size:11.5px;line-height:1.25}}

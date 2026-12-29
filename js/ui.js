@@ -21,7 +21,14 @@ function draw1() {
   store.set('recent', [id, ...recent].slice(0, 25));
   return id;
 }
-const botLevel = () => { const d = store.get('diff', 'auto'); return d === 'auto' ? foe.level : d; };
+// duel ordinaire, duel de Ligue ou partie guidée : chacun a sa sauvegarde et sa fin
+let mode = 'normal', stageLevel = 'normal', league;
+// le réglage « Niveau du bot » l'emporte ; sinon celui du dresseur, ou de l'étape dans la Ligue
+const botLevel = () => {
+  if (mode === 'lesson') return 'facile';
+  const d = store.get('diff', 'auto');
+  return d !== 'auto' ? d : mode === 'league' ? stageLevel : foe.level;
+};
 const face = (t, mood) => Trainers.face(t, ART, mood);
 // partie en cours
 let game = null, view = null, staged = [], megaPick = null, selected = null, megaMode = false, busy = false, run = 0;
@@ -100,6 +107,14 @@ function closeModal() {
   modal.firstChild?.animate([{transform:'none'}, {transform:'translateY(45px) scale(.94)'}], {duration:FX.ms(170), easing:'ease-in', fill:'forwards'});
   fade.onfinish = () => { if (closing !== fade) return; modal.hidden = true; fade.cancel(); closing = null; modal.style.pointerEvents = ''; };
 }
+// d'où viennent les PC d'une carte : base, entraînement, talents, lieu, statuts
+function breakdown(g, c) {
+  const rows = g.explain(c);
+  if (rows.length < 2) return '';
+  const signed = n => (n > 0 ? '+' : '') + n;
+  return `<dl class="why">${rows.map(([why, n], i) => `<dt>${esc(why)}</dt><dd class="${!i ? '' : n > 0 ? 'good' : 'bad'}">${i ? signed(n) : n}</dd>`).join('')}
+    <dt class="tot">Total</dt><dd class="tot">${rows.reduce((s, r) => s + r[1], 0)}</dd></dl>`;
+}
 // chaque talent : son déclencheur en pastille, quand il part, puis son effet
 const statusLines = c => c ? Object.keys(STATUS).filter(k => c.st[k]).map(k => `<p class="stline"><u class="st ${k}"></u><b>${STATUS[k][0]}</b> : ${STATUS[k][2]}</p>`).join('') : '';
 const talentLines = id => textOf(id).map(l => `<p class="talent"><b class="kw ${l.key}">${l.when}</b>${l.hint ? `<em>${l.hint}</em>` : ''} ${esc(l.text)}</p>`);
@@ -117,7 +132,7 @@ function details(id, opts = {}) {
   sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
     <div class="dbody"><div class="stage card-art ${fullCls(id)}${ownCls(id, pid)}${d.legend ? 'legend' : ''}" data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
         <div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
-        <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, d.power)}" title="PC">${pow}</b></div>
+        <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, card.base ?? d.power)}" title="PC">${pow}</b></div>
       <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${looks}
       <div class="picrow"><button class="btn" data-pic="${id}">${PT.Pics.get(id) ? 'Changer mon image' : 'Importer une image'}</button><button class="btn" data-unpic="${id}"${PT.Pics.get(id) ? '' : ' hidden'}>Retirer mon image</button>
         <input type="file" id="picfile" data-for="${id}" accept="image/*" hidden></div>${lines.join('')}${opts.extra || ''}
@@ -137,8 +152,8 @@ function wipe() {
 const overlays = () => document.querySelectorAll('.bigplace, .showcase, .cutin, .vs, .ghost-card').forEach(n => n.remove());
 function screen(html) {
   const leaving = !!game;
-  if (game?.s.over) online ? duel.leave() : store.del('save');     // partie finie et quittée : plus rien à reprendre
-  run++; game = null; online = waiting = false; hidePeek(); overlays();
+  if (game?.s.over) online ? duel.leave() : mode === 'normal' && store.del('save');     // partie finie et quittée : plus rien à reprendre
+  run++; game = null; online = waiting = false; mode = 'normal'; hidePeek(); overlays();
   document.body.classList.remove('ingame');
   app.innerHTML = html;
   scrollTo(0, 0);
@@ -148,9 +163,10 @@ function screen(html) {
 
 // ---------- sauvegarde : rien ne se perd quand on recharge la page ----------
 function persist(more = {}) {
-  if (!game) return;
+  if (!game || mode === 'lesson') return;                          // la partie guidée ne se garde pas
   if (online) return duel.draft({plays:staged, mega:megaPick});    // le duel a sa propre sauvegarde
-  store.set('save', {v:1, foe:foe.id, state:game.s, staged, megaPick, ...more});
+  const data = {v:1, foe:foe.id, state:game.s, staged, megaPick, ...more};
+  mode === 'league' ? league.keep(data) : store.set('save', data);
 }
 function saved() {
   const sv = store.get('save', null), st = sv?.state;
@@ -202,11 +218,11 @@ function cardNode(c) {
 // Met à jour le contenu d'une carte et renvoie ce qui a changé.
 function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   const d = g.card(c), form = c.lane >= 0 ? g.formOf(c) : null, m = c.mega || mega, pid = m?.pid || form?.pid || d.pid || c.id;
-  const power = c.lane >= 0 ? g.power(c) : d.power + c.mod;
+  const power = c.lane >= 0 ? g.power(c) : g.base(c) + c.mod;
   const status = Object.keys(STATUS).filter(k => c.st[k]).join(' ');
   const before = n._ || {power, pid, status};
   n._ = {power, pid, status};
-  n.className = `card ${fullCls(c.id)}${ownCls(c.id, pid)}${cls}${d.legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
+  n.className = `card ${fullCls(c.id)}${ownCls(c.id, pid)}${cls}${d.legend ? ' legend' : ''}${c.tok ? ' token' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
   const img = n.querySelector('img');
   const src = artOf(c.id, pid);
   if (img.getAttribute('src') !== src) { img.src = src; n.style.setProperty('--art', `url(${ART(pid)})`); }
@@ -215,7 +231,7 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   n.querySelector('.cost').textContent = cost ?? d.cost;
   const p = n.querySelector('.pow');
   p.textContent = power;
-  p.className = 'pow ' + trend(power, d.power);
+  p.className = 'pow ' + trend(power, g.base(c));
   n.querySelector('i').innerHTML = badges(c.st);
   n.querySelector('span strong').textContent = m?.name || d.name;
   n.querySelector('span small').textContent = c.tok ? 'Invoqué' : A[c.id].name;
@@ -300,7 +316,7 @@ function draw(g, ev = {}) {
     $('#myscore' + i).classList.toggle('neg', me < 0); $('#foescore' + i).classList.toggle('neg', them < 0);
     // ce que les cartes posées vont apporter (PC inscrits, avant les talents)
     const coming = planning ? staged.filter(m => m.lane === i && handCard(m.u)) : [];
-    $('#plus' + i).textContent = coming.length ? '+' + coming.reduce((sum, m) => { const c = handCard(m.u); return sum + CARDS[c.id].power + c.mod + (megaPick?.u === c.u ? PT.MEGA_BONUS : 0); }, 0) : '';
+    $('#plus' + i).textContent = coming.length ? '+' + coming.reduce((sum, m) => { const c = handCard(m.u); return sum + g.base(c) + c.mod + (megaPick?.u === c.u ? PT.MEGA_BONUS : 0); }, 0) : '';
   }
   hand.forEach((n, i) => n.style.setProperty('--k', i - (hand.length - 1) / 2));
   place($('#hand'), hand);
@@ -330,14 +346,15 @@ function draw(g, ev = {}) {
   mb.disabled = !planning || !canMega || s.over;
   mb.classList.toggle('on', megaMode); mb.classList.toggle('pulse', planning && canMega && !megaPick && !s.over);
   $('#undo').disabled = !planning || s.over || !staged.length;
-  eb.textContent = s.over ? (online ? 'Revanche' : 'Rejouer') : waiting ? 'En attente' : busy ? '…' : 'Fin de tour';
-  eb.dataset.go = s.over ? (online ? 'rematch' : 'play') : 'end';
+  eb.textContent = s.over ? (online ? 'Revanche' : mode === 'normal' ? 'Rejouer' : 'Continuer') : waiting ? 'En attente' : busy ? '…' : 'Fin de tour';
+  eb.dataset.go = s.over ? (online ? 'rematch' : mode === 'normal' ? 'play' : 'after') : 'end';
   eb.disabled = busy;
   eb.classList.toggle('busy', busy && !s.over);
   eb.classList.toggle('waiting', waiting);
   const idle = planning && !s.over && !me.hand.some(c => !staged.some(m => m.u === c.u) && [0,1,2].some(i => canDrop(c, i)));
   eb.classList.toggle('pulse', idle);
   if (planning && !s.over) persist();
+  if (mode === 'lesson') PT.Coach.update($('.table'), g, {planning:planning && !s.over, staged:staged.length, canMega:canMega && !megaPick, megaMode, megaPick:!!megaPick});
   animate(old, changes, ev);
 }
 
@@ -460,7 +477,7 @@ function enterTable() {
 }
 function start() {
   closeModal();
-  run++; online = false;
+  run++; online = false; mode = 'normal';
   const pick = chosen(), surprise = pick === 'random';
   foe = Trainers.get(surprise ? draw1() : pick);
   const mineIds = menu.deckIds();
@@ -470,26 +487,49 @@ function start() {
   busy = true;
   intro(run, surprise);
 }
+// remet la table telle qu'on l'avait laissée
+function restore(sv) {
+  foe = Trainers.get(sv.foe);
+  game = new Game(sv.state);
+  enterTable();
+  const inHand = new Set(game.s.players[0].hand.map(c => c.u));
+  staged = (sv.staged || []).filter(m => inHand.has(m.u));
+  megaPick = sv.megaPick || null;
+  busy = false;
+  wipe(); draw(game);
+  if (game.s.over) result(); else toast(`Partie reprise au tour ${game.s.turn}`);
+}
 function resume() {
   const sv = saved();
   if (!sv) return menu.home();
   closeModal();
-  run++; online = false;
+  run++; online = false; mode = 'normal';
   try {
-    foe = Trainers.get(sv.foe);
-    game = new Game(sv.state);
-    enterTable();
-    const inHand = new Set(game.s.players[0].hand.map(c => c.u));
-    staged = (sv.staged || []).filter(m => inHand.has(m.u));
-    megaPick = sv.megaPick || null;
-    busy = false;
-    wipe(); draw(game);
-    if (game.s.over) result(); else toast(`Partie reprise au tour ${game.s.turn}`);
+    restore(sv);
   } catch (err) {
     console.error(err);
     store.del('save'); game = null; menu.home(); toast('Sauvegarde illisible : partie effacée.');
   }
 }
+// un duel de Ligue ou la partie guidée : mêmes règles, mais leurs propres decks
+function startMatch({foeId, level, decks, game:ready, as = 'league'}) {
+  closeModal(); run++; online = false; mode = as; stageLevel = level;
+  foe = Trainers.get(foeId);
+  game = ready || Game.create(decks);
+  enterTable(); persist();
+  busy = true;
+  intro(run, false);
+}
+function resumeMatch(sv, level) {
+  closeModal(); run++; online = false; mode = 'league'; stageLevel = level;
+  try {
+    restore(sv);
+  } catch (err) {
+    console.error(err);
+    league.keep(null); game = null; league.open(); toast('Duel illisible : à rejouer.');
+  }
+}
+const startLesson = () => startMatch({foeId:PT.Coach.foe, game:PT.Coach.setup(), as:'lesson'});
 // Écran de duel : les deux camps arrivent de chaque côté. Un toucher le passe.
 const vsCard = t => `${face(t)}<div><b>${esc(t.name)}</b><small>${esc(t.title)}${t.region ? ' · ' + t.region : ''}</small>
   <span class="aces">${t.sprites.length ? t.team.slice(0, 3).map(id => `<img src="${ART(id)}" alt="">`).join('') : ''}</span></div>`;
@@ -513,7 +553,7 @@ async function versus(surprise) {
   const n = el(`<div class="vs">
     <div class="half them" style="--c:${surprise ? '#8a93a8' : Trainers.color(foe)}">${surprise ? '' : vsCard(foe)}</div>
     <strong>VS</strong>
-    <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(menu.deckName())}</small></div></div></div>`);
+    <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(mode === 'league' ? 'Deck d\'aventure' : mode === 'lesson' ? 'Deck d\'entraînement' : menu.deckName())}</small></div></div></div>`);
   document.body.append(n);
   const [them, vs, us] = n.children, move = (node, from, delay = 0) => node.animate([{transform:from, opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(420), delay:FX.ms(delay), easing:SPRING, fill:'backwards'});
   move(them, 'translateX(-100%)'); move(us, 'translateX(100%)', 90); move(vs, 'scale(4) rotate(-30deg)', 330);
@@ -551,7 +591,7 @@ async function flip(n, swap, color) {
 // La carte posée de dos grandit au centre, se retourne, puis file se poser à sa place.
 async function showcase(n, c, ev) {
   const token = run, from = FX.center(n), name = c.mega?.name;
-  const big = el(cardHTML(c.id, {cls:'showcase facedown', name, pid:c.mega?.pid, power:CARDS[c.id].power + c.mod}));
+  const big = el(cardHTML(c.id, {cls:'showcase facedown', name, pid:c.mega?.pid, power:view.base(c) + c.mod, base:view.base(c)}));
   document.body.append(big);
   n.style.visibility = 'hidden';
   const done = () => { big.remove(); downs.delete(ev.u); n.classList.remove('facedown'); n.style.visibility = ''; };
@@ -619,7 +659,7 @@ async function endTurn() {
   delete game.hook;
   // le tour est joué : on l'écrit tout de suite, recharger pendant l'animation ne perd rien
   persist({staged:[], megaPick:null});
-  if (game.s.over) menu.record(game.s.winner);
+  if (game.s.over && mode !== 'lesson') { menu.record(game.s.winner); if (mode === 'league') league.record(game.s.winner); }
   await faceDown(moves);
   await playOut(before, moves, bot.plays, frames, token);
 }
@@ -780,11 +820,15 @@ async function result(forfeited = false) {
   const rows = lanesScore(g);
   const streak = menu.stats().streak;
   const said = online ? `<q>${forfeited ? esc(foe.name) + ' a abandonné.' : 'Bien joué à vous deux !'}</q>` : `<q>${esc($('#bubble').textContent)}</q>`;
-  const again = !online ? '<button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-go="foes">Autre adversaire</button>'
+  const adventure = mode === 'league' ? league.current() : null;
+  const again = mode === 'lesson' ? '<button class="btn primary pulse" data-go="league">Découvrir la Ligue</button><button class="btn" data-go="lesson">Recommencer</button>'
+    : adventure ? `<button class="btn primary pulse" data-lg="reward">${adventure.over === 'won' ? 'Voir mon sacre' : adventure.over ? 'Voir le bilan' : adventure.reward ? 'Choisir ma récompense' : 'Retenter ma chance'}</button>`
+    : !online ? '<button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-go="foes">Autre adversaire</button>'
     : duel.current() ? `<button class="btn primary pulse" data-go="rematch">${duel.asked() ? 'Accepter la revanche' : 'Revanche'}</button>` : '';
   sheet(`<h2 class="verdict ${w === 0 ? 'good' : w === 1 ? 'bad' : 'even'}">${w === 0 ? 'Victoire !' : w === 1 ? 'Défaite' : 'Égalité'}</h2>
     <div class="versus">${face(foe, mood)}${said}<img class="me-sticker" src="${ART(menu.profile().partner)}" alt=""></div>${rows}
-    ${streak > 1 ? `<p class="streak">${streak} victoires d'affilée</p>` : ''}
+    ${adventure ? `<p class="streak">Ligue de ${adventure.region} : ${adventure.lives} vie${adventure.lives > 1 ? 's' : ''} restante${adventure.lives > 1 ? 's' : ''}</p>`
+      : mode === 'lesson' ? '<p class="center">Tu connais l\'essentiel. Les règles complètes restent dans l\'onglet Règles.</p>' : streak > 1 ? `<p class="streak">${streak} victoires d'affilée</p>` : ''}
     <div class="row">${again}</div>
     <div class="row"><button class="btn" data-close>Voir le plateau</button><button class="btn" data-go="log">Journal</button><button class="btn" data-go="home">Accueil</button></div>`, 'end');
   if (w === 0) { FX.sound('win'); FX.confetti(); } else if (w === 1) FX.sound('lose');
@@ -798,8 +842,8 @@ function pause() {
       <button class="btn primary" data-close>${icon('play')} Reprendre</button>
       <button class="btn" data-go="log">${icon('log')} Journal de la partie</button>
       <button class="btn" data-go="rules">${icon('book')} Règles</button>
-      <button class="btn" data-go="leave">${icon('exit')} ${over ? 'Accueil' : online ? 'Accueil (le duel reste ouvert)' : 'Accueil (la partie est gardée)'}</button>
-      ${over ? '' : `<button class="btn danger" data-go="${online ? 'askduel' : 'askabandon'}">${icon('flag')} Abandonner</button>`}
+      <button class="btn" data-go="leave">${icon('exit')} ${over ? 'Accueil' : online ? 'Accueil (le duel reste ouvert)' : mode === 'lesson' ? 'Quitter la partie guidée' : 'Accueil (la partie est gardée)'}</button>
+      ${over || mode === 'lesson' ? '' : `<button class="btn danger" data-go="${online ? 'askduel' : 'askabandon'}">${icon('flag')} Abandonner</button>`}
     </div>${menu.quickOptions()}`, 'pause');
 }
 function journal() {
@@ -809,7 +853,7 @@ function journal() {
     <div class="dbody log">${[...turns].reverse().map(([n, list]) => `<h4>Tour ${n}</h4>${list.map(e => `<p class="${e.p === 0 ? 'mine' : e.p === 1 ? 'them' : ''}">${esc(e.p === 1 && e.other ? e.other : e.t)}</p>`).join('')}`).join('')}</div>`, 'drawer');
 }
 function askAbandon() {
-  sheet(`<h3>Abandonner la partie ?</h3><p class="center">Elle comptera comme une défaite.</p>
+  sheet(`<h3>Abandonner la partie ?</h3><p class="center">${mode === 'league' ? 'Elle comptera comme une défaite et te coûtera une vie.' : 'Elle comptera comme une défaite.'}</p>
     <div class="row"><button class="btn danger" data-go="abandon">${icon('flag')} Abandonner</button><button class="btn" data-close>Continuer à jouer</button></div>`);
 }
 // efface la partie en cours ; elle compte comme perdue si elle n'était pas finie
@@ -821,6 +865,11 @@ function forfeit() {
   return Trainers.get(sv.foe);
 }
 function abandon() {
+  if (game && mode === 'league') {
+    menu.record(1); league.record(1);
+    game = null; closeModal(); wipe(); FX.sound('lose');
+    return league.open();
+  }
   const t = forfeit();
   game = null;                             // sinon l'écran suivant croirait quitter une partie finie
   closeModal(); wipe(); menu.home();
@@ -1026,10 +1075,10 @@ function inspect(u, buttons) {
   const g = view, c = g.board(0).concat(g.board(1), g.s.players[0].hand).find(x => x.u === u);
   if (!c) return;
   if (c.tok) return sheet(`<div class="dh"><h2>${esc(g.name(c))}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody"><div>${tagsFor(g.typesOf(c))}</div><p><b>${g.power(c)} PC</b></p>${calledBy(c)}${statusLines(c)}</div>`, 'drawer');
+    <div class="dbody"><div>${tagsFor(g.typesOf(c))}</div><p><b>${g.power(c)} PC</b></p>${calledBy(c)}${breakdown(g, c)}${statusLines(c)}</div>`, 'drawer');
   const f = c.lane >= 0 ? g.formOf(c) : null;
-  details(c.id, {card:{power:c.lane >= 0 ? g.power(c) : CARDS[c.id].power + c.mod, pid:c.mega?.pid || f?.pid, name:c.mega?.name},
-    buttons, extra:statusLines(c) + (f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : '')});
+  details(c.id, {card:{power:c.lane >= 0 ? g.power(c) : g.base(c) + c.mod, base:g.base(c), pid:c.mega?.pid || f?.pid, name:c.mega?.name},
+    buttons, extra:breakdown(g, c) + statusLines(c) + (f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : '')});
 }
 function tapCard(n) {
   const u = +n.dataset.u, zone = n.dataset.zone;
@@ -1059,13 +1108,13 @@ function showPeek(target) {
     const id = c ? c.id : +(target.dataset.id || target.dataset.rm || target.dataset.peek);
     if (!id || target.classList.contains('facedown')) return;
     const d = c ? view.card(c) : CARDS[id], form = c && c.lane >= 0 ? view.formOf(c) : null;
-    const power = !c ? d.power : c.lane >= 0 ? view.power(c) : d.power + c.mod;
-    const diff = power - d.power;
-    const art = c?.tok ? {pid:d.pid, name:d.name, base:d.power, cost:d.cost} : {pid:c?.mega?.pid || form?.pid, name:c?.mega?.name};
+    const base = c ? view.base(c) : d.power + (+target.dataset.lv || 0);      // `lv` : deck d'aventure entraîné
+    const power = !c ? base : c.lane >= 0 ? view.power(c) : base + c.mod;
+    const art = c?.tok ? {pid:d.pid, name:d.name, base, cost:d.cost} : {pid:c?.mega?.pid || form?.pid, name:c?.mega?.name, base};
     html = cardHTML(id, {power, ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
       ${c?.tok ? calledBy(c) : `<h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}`}${statusLines(c)}
       ${form ? `<p><b>Forme ${esc(form.name)}</b> active</p>` : d.form ? `<p><b>Forme :</b> ${esc(d.form.text)}</p>` : ''}
-      ${diff ? `<p class="${diff > 0 ? 'good' : 'bad'}">${diff > 0 ? '+' : ''}${diff} PC en ce moment</p>` : ''}</div>`;
+      ${c ? breakdown(view, c) : base > d.power ? `<p class="good">+${base - d.power} PC d'entraînement</p>` : ''}</div>`;
   }
   hidePeek();
   peekBox = el(`<div class="peek">${html}</div>`);
@@ -1179,6 +1228,10 @@ document.addEventListener('click', e => {
   if (d.go === 'newgame') { forfeit(); return start(); }
   if (d.go === 'askabandon') return askAbandon();
   if (d.go === 'abandon') return abandon();
+  if (d.lg) return league.click(d, t);
+  if (d.go === 'league') { closeModal(); wipe(); return league.regions(); }
+  if (d.go === 'lesson') return startLesson();
+  if (d.go === 'after') return mode === 'league' ? league.open() : menu.home();
   if (menu.click(d, t)) return;
   if (!game) return;
   if (d.go === 'pause') return pause();
@@ -1217,7 +1270,10 @@ $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
 if (store.get('dark', false)) document.documentElement.dataset.theme = 'dark';
 menu = PT.Menu({$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, toast, ART, SPRING,
   saved, chosen, setFoe:id => { store.set('opponent', id); if (id !== 'random') foe = Trainers.get(id); },
+  league:() => league.summary(), openLeague:() => league.open(),
   duelInfo:() => { const d = duel.current(); return d && !d.over ? {name:d.opp.name, turn:d.turn} : null; }});
+league = PT.League({$, esc, store, sheet, closeModal, screen, cardHTML, talentLines, typeTags, toast, ART, startMatch, resumeMatch,
+  tab:name => { document.body.dataset.tab = name; store.set('tab', name); }});
 duel = PT.Duel({store, on:duelEvents});
 PT.Pics.load().then(ids => ids.forEach(applyPic));
 // au chargement : on revient où on était, et on propose de reprendre ce qui a été interrompu

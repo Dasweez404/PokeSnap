@@ -1,7 +1,7 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'specs', 'talents', 'balance', 'rules', 'engine', 'bot']) require(`../js/${f}.js`);
-const {CARDS, LOCS, Game, Bot} = PT;
+for (const f of ['data', 'specs', 'talents', 'balance', 'rules', 'engine', 'bot', 'trainers', 'league']) require(`../js/${f}.js`);
+const {CARDS, LOCS, Game, Bot, LeagueRules} = PT;
 const DECK = 12;
 let seed = 7;
 const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
@@ -69,6 +69,41 @@ for (const [id, names] of [[31, ['Nidoran♀']], [416, ['Apitrini', 'Apitrini']]
   if (names) assert.deepStrictEqual(called.map(x => g.name(x)), names, CARDS[id].name);
   else assert(called.length === 1 && ['Regirock', 'Regice', 'Registeel'].includes(g.name(called[0])) && called[0].lane !== 1, 'titan ailleurs');
   for (const x of called.filter(x => x.tok)) assert(!g.ability(x).list.length && g.cost(x) === 1 && Number.isFinite(g.power(x)), 'invoqué sans talent');
+}
+
+// détail des PC : sur des parties au hasard, les lignes retombent toujours sur le total affiché
+for (let n = 0; n < 150; n++) {
+  const g = Game.create([Bot.buildDeck(rnd).map(id => rnd() < .3 ? {id, lv:2} : id), Bot.buildDeck(rnd)], 500 + n);
+  while (!g.s.over) {
+    const moves = p => { const m = Bot.enumerate(g, p, 40); return {plays:m[Math.floor(rnd() * m.length)]}; };
+    g.endTurn([moves(0), moves(1)]);
+    for (let p = 0; p < 2; p++) for (const c of [...g.board(p), ...g.s.players[p].hand]) {
+      const sum = g.explain(c).reduce((s, r) => s + r[1], 0);
+      assert.strictEqual(sum, c.lane < 0 ? g.base(c) + c.mod + (c.mega ? PT.MEGA_BONUS : 0) : g.power(c), `détail de ${g.name(c)}`);
+    }
+  }
+}
+
+// la Ligue : neuf parcours dont tous les dresseurs existent, un deck de départ valable, des vies et des récompenses
+for (const R of LeagueRules.REGIONS) {
+  for (const s of R.road) assert(Trainers.LIST[s.id], `${R.name} : dresseur inconnu ${s.id}`);
+  for (const starter of R.starters) {
+    const run = LeagueRules.newRun(R.name, starter, rnd);
+    assert(run.deck.length === DECK && new Set(run.deck.map(e => e.id)).size === DECK && run.deck.every(e => CARDS[e.id]), R.name + ' : deck de départ');
+    for (run.stage = 1; run.stage < R.road.length; run.stage++) {
+      const o = LeagueRules.offers(run, rnd);
+      assert(new Set(o).size === 3 && o.every(id => CARDS[id] && !run.deck.some(e => e.id === id)), `${R.name} : offres au duel ${run.stage}`);
+      assert(LeagueRules.foeDeck(run, rnd).length === DECK, R.name + ' : deck adverse');
+    }
+  }
+}
+{
+  const run = LeagueRules.newRun('Sinnoh', 389, rnd), end = w => { run.match = {}; LeagueRules.settle(run, w, rnd); };
+  end(1); assert(run.lives === 2 && run.stage === 0, 'une défaite coûte une vie');
+  end(-1); assert(run.lives === 2 && run.stage === 0, 'un nul se rejoue');
+  for (let i = 0; i < 4; i++) { end(0); run.reward = null; }
+  assert(run.lives === 3 && run.stage === 4, 'une vie rendue à mi-parcours');
+  end(1); end(1); end(1); assert(run.over === 'lost', 'plus de vies : aventure finie');
 }
 
 // parties complètes : bot expert contre coups aléatoires

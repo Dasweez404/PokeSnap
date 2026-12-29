@@ -7,6 +7,15 @@ Pokémon et artworks © Nintendo / Creatures / GAME FREAK. Données et images : 
 
 Ouvrir `index.html` (ou publier le dépôt avec GitHub Pages). Une connexion est nécessaire pour les artworks.
 
+## La Ligue
+
+Une aventure façon roguelike, dans la région de son choix (neuf). On part avec un partenaire et onze Pokémon modestes ;
+chaque victoire permet d'en capturer un (parmi trois) ou d'en entraîner un (+2 PC). Trois vies, dont une rendue à mi-parcours
+et après le dernier badge. Alola n'a pas d'Arènes (Tour des Îles) et Galar pas de Conseil 4 (Coupe des Champions).
+Une aventure est gardée par région.
+
+Une **partie guidée** se lance depuis les règles. En touchant une carte posée, on voit d'où viennent ses PC.
+
 ## Duel en ligne
 
 Un joueur crée un salon et envoie le code (ou le lien) ; l'autre le rejoint. Les deux navigateurs se parlent en direct
@@ -43,7 +52,9 @@ Sont incluses les espèces sans évolution suivante (chaque branche compte) ains
 | `js/engine.js` | déroulement d'une partie |
 | `js/bot.js` | adversaire et decks aléatoires |
 | `js/duel.js` | duel en ligne : salon, échange des coups, reprise |
-| `js/ui.js` | partie : glisser-déposer, appui long, révélations |
+| `js/ui.js` | partie : glisser-déposer, appui long, révélations, détail des PC |
+| `js/league.js` | la Ligue : parcours, deck qui grandit, récompenses, vies |
+| `js/coach.js` | la partie guidée |
 | `js/menu.js` | accueil, decks, options |
 | `js/fx.js` | particules par type, textes flottants, sons |
 | `js/scenes.js` | décors des lieux et des cartes « full art » (variantes au choix), composés en SVG (dessins originaux) |
