@@ -39,12 +39,13 @@ PT.Menu = ui => {
     const fan = ids.slice().sort(() => Math.random() - .5).slice(0, 5);
     const stats = store.get('stats', {win:0, lose:0, draw:0, streak:0});
     const ready = deck().ids.length === SIZE;
-    screen(`<div class="home">
+    screen(`<div class="home"><div class="home-a">
       <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>✏️</i></button>
       <section class="hero"><div class="rays"></div><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 2}`})).join('')}</div></section>
       ${(() => { const list = Object.values(CARDS), c = list[Math.floor(Date.now() / 864e5) * 131 % list.length], line = textOf(c.id)[0];
         return `<button class="daily" data-peek="${c.id}" style="--c1:${TYPES[c.types[0]][1]}"><span class="dp"><img src="${ART(c.id)}" alt=""></span>
           <span class="dt"><small>⭐ Ta carte du jour · #${String(c.id).padStart(4, '0')}</small><b>${esc(c.name)}</b><span>${line ? `${line.when} : ${esc(line.text)}` : 'Une carte sans talent, toute en puissance.'}</span></span></button>`; })()}
+      </div><div class="home-b">
       <button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${Trainers.LIST[ui.level()].name}</small></button>
       <h2>Ton adversaire</h2>
       <div class="rivals">${Object.entries(Trainers.LIST).map(([k, t]) => `<button class="rival ${k === ui.level() ? 'on' : ''}" data-level="${k}" aria-pressed="${k === ui.level()}">
@@ -53,7 +54,7 @@ PT.Menu = ui => {
       <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt ✓' : deck().ids.length + '/12'}</span></span>
         <span class="minis">${Array.from({length:SIZE}, (_, i) => deck().ids[i] ? `<img src="${ART(deck().ids[i])}" alt="" loading="lazy">` : '<u></u>').join('')}</span>
         ${ready ? '' : '<small>Deck incomplet : un deck aléatoire sera utilisé.</small>'}</button>
-      <p class="record">🏆 ${stats.win} victoires · 💀 ${stats.lose} défaites · 🔥 série de ${stats.streak}</p></div>`);
+      <p class="record">🏆 ${stats.win} victoires · 💀 ${stats.lose} défaites · 🔥 série de ${stats.streak}</p></div></div>`);
   }
 
   function rules() {

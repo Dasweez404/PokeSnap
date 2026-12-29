@@ -230,12 +230,15 @@ function follow() {
 function orient(e) {
   if (e.gamma == null || e.beta == null || FX.gyro === false || calm) return;
   base ||= {b:e.beta, g:e.gamma};
-  goal = {x:clamp((e.gamma - base.g) / 24), y:clamp((e.beta - base.b) / 24)};
+  const g = (e.gamma - base.g) / 24, b = (e.beta - base.b) / 24, turn = ((screen.orientation?.angle ?? globalThis.orientation ?? 0) + 360) % 360;
+  const [x, y] = turn === 90 ? [b, -g] : turn === 270 ? [-b, g] : turn === 180 ? [-g, -b] : [g, b];
+  goal = {x:clamp(x), y:clamp(y)};
   base.b += (e.beta - base.b) * .004; base.g += (e.gamma - base.g) * .004;   // la position de repos suit la main
   root.classList.add('gyro');
   if (!ticking) { ticking = true; requestAnimationFrame(follow); }
 }
 addEventListener('deviceorientation', orient);
+globalThis.screen?.orientation?.addEventListener?.('change', () => { base = null; });
 // iOS n'envoie l'orientation qu'après une autorisation demandée sur un toucher.
 addEventListener('click', () => {
   if (asked || FX.gyro === false) return;
