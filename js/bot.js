@@ -1,0 +1,104 @@
+// Bot : simule chaque combinaison jouable sur une copie de la partie et garde la meilleure.
+// Il ne lit ni la main, ni le deck, ni les coups en attente de l'adversaire.
+(() => {
+'use strict';
+const {CARDS, Game} = PT;
+
+// Toutes les combinaisons (cartes + lieux) payables avec l'énergie du tour.
+function enumerate(g, p, limit = 900) {
+  const pl = g.s.players[p], out = [[]];
+  const walk = (start, energy, plays, used) => {
+    for (let k = start; k < pl.hand.length; k++) {
+      const c = pl.hand[k], cost = g.cost(c);
+      if (cost > energy) continue;
+      for (let i = 0; i < 3; i++) {
+        if (!g.canPlay(p, c, i, used[i])) continue;
+        const next = [...plays, {u:c.u, lane:i}];
+        out.push(next);
+        used[i]++; walk(k + 1, energy - cost, next, used); used[i]--;
+      }
+    }
+  };
+  walk(0, pl.energy, [], [0, 0, 0]);
+  if (out.length > limit) return [[], ...g.shuffle(out.slice(1)).slice(0, limit)];
+  return out;
+}
+
+// Probabilité estimée de gagner au moins 2 lieux, plus la valeur gardée pour la suite.
+// La position évaluée ne contient pas encore les cartes adverses de ce tour (jeu simultané).
+function evaluate(g, p) {
+  const left = PT.TURNS - g.s.turn;                       // tours après celui-ci
+  let coming = 0;                                         // énergie que l'adversaire peut encore dépenser
+  for (let t = g.s.turn; t <= PT.TURNS; t++) coming += t;
+  let points = 0;
+  const pr = [0,1,2].map(i => {
+    const diff = g.total(p, i) - g.total(1 - p, i);
+    points += diff;
+    const room = g.cap(i) - g.side(1 - p, i).length;
+    const threat = room > 0 ? Math.min(coming * .75, room * 7) : 0;
+    return 1 / (1 + Math.exp(-(diff - threat) / (1.5 + threat * .5)));
+  });
+  const [a, b, c] = pr;
+  const win = a*b + a*c + b*c - 2*a*b*c;
+  const hand = g.s.players[p].hand.reduce((s, x) => s + CARDS[x.id].power, 0);
+  const slots = [0,1,2].reduce((s, i) => s + g.cap(i) - g.side(p, i).length, 0);
+  return win * 100 + points * (left ? .6 : .05) + (left ? hand * .08 + slots * .4 + g.s.players[p].next : 0);
+}
+
+function megaOptions(g, p, plays) {
+  if (g.s.players[p].mega) return [null];
+  const later = g.s.turn < PT.TURNS;
+  const cards = g.board(p).concat(plays.map(m => g.s.players[p].hand.find(c => c.u === m.u)));
+  const opts = [null];
+  for (const c of cards) CARDS[c.id].megas.forEach((_, i) => opts.push({u:c.u, i, keepCost:later ? (6 - g.s.turn) * 1.5 : 0}));
+  return opts;
+}
+
+// level : 'facile' | 'normal' | 'expert'
+function plan(g, p, level = 'expert') {
+  const seed = Math.floor(Math.random() * 2 ** 31);   // ne pas « deviner » le hasard réel
+  const root = g.clone(seed);
+  root.s.sim = true;
+  const simulate = (plays, mega) => {
+    const sim = root.clone();
+    sim.endTurn(p ? [{}, {plays, mega}] : [{plays, mega}, {}], [p, 1 - p]);
+    return evaluate(sim, p) - (mega?.keepCost || 0);
+  };
+  const scored = enumerate(root, p, level === 'expert' ? 900 : 250)
+    .map(plays => ({plays, mega:null, score:simulate(plays, null)}))
+    .sort((a, b) => b.score - a.score);
+  if (level === 'facile') return scored[Math.floor(Math.random() * Math.min(6, scored.length))];
+  let best = scored[0];
+  for (const cand of scored.slice(0, level === 'expert' ? 25 : 8)) {
+    for (const mega of megaOptions(root, p, cand.plays)) {
+      if (!mega) continue;
+      const score = simulate(cand.plays, mega);
+      if (score > best.score) best = {plays:cand.plays, mega, score};
+    }
+  }
+  return best;
+}
+
+// Deck de 12 : une bonne courbe, un type dominant et au moins deux méga-évolutions possibles.
+function buildDeck(rand = Math.random) {
+  const all = Object.values(CARDS);
+  const pick = a => a[Math.floor(rand() * a.length)];
+  const theme = pick(Object.keys(PT.TYPES).map(Number));
+  const deck = [];
+  const add = list => { const f = list.filter(c => !deck.includes(c.id)); if (f.length) deck.push(pick(f).id); return f.length; };
+  for (const cost of [3, 5]) add(all.filter(c => c.cost === cost && c.megas.length));
+  const curve = {1:2, 2:3, 3:3, 4:2, 5:1, 6:1};
+  for (const [cost, n] of Object.entries(curve)) {
+    let have = deck.filter(id => CARDS[id].cost === +cost).length;
+    while (have < n) {
+      const pool = all.filter(c => c.cost === +cost);
+      const themed = pool.filter(c => c.types.includes(theme));
+      if (!(rand() < .65 && add(themed))) add(pool);
+      have++;
+    }
+  }
+  return deck.slice(0, 12);
+}
+
+PT.Bot = {plan, enumerate, evaluate, buildDeck};
+})();
