@@ -1005,3 +1005,5 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 .fights .playbtn:first-child{animation:breathe 2.6s ease-in-out infinite}
 @keyframes breathe{50%{scale:1.035}}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+
+.dock button.dbig,body[data-tab] .dock button.dbig{color:#fff}
