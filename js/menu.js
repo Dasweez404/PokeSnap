@@ -42,7 +42,7 @@ PT.Menu = ui => {
   function rules() {
     sheet(`<h3>Règles</h3>
     <p>6 tours, 3 lieux (révélés aux tours 1 à 3). Au tour N vous avez N Énergie et vous piochez 1 carte.</p>
-    <p>Faites glisser une carte sur un lieu. Maintenez le doigt sur une carte ou un lieu pour lire son effet.</p>
+    <p>Faites glisser une carte sous un lieu, dans votre moitié. Maintenez le doigt sur une carte ou un lieu pour lire son effet.</p>
     <p>Les deux camps jouent en même temps ; le camp en tête révèle en premier. Après le tour 6, gagnez 2 lieux sur 3. En cas d'égalité, le total de PC départage.</p>
     <p><b>Méga-Évolution :</b> une par partie, sur un de vos Pokémon.</p>
     <p><b>☠️ Poison :</b> -1 PC par tour (Poison et Acier immunisés).<br><b>🔥 Brûlure :</b> -2 PC (Feu immunisé).<br><b>💤 Sommeil :</b> aucun talent (arrivée, aura, fin de tour) jusqu'à la fin du tour suivant.</p>

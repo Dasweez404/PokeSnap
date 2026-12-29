@@ -14,7 +14,7 @@ let level = store.get('level', 'expert');
 // partie en cours
 let game = null, view = null, staged = [], megaPick = null, selected = null, megaMode = false, busy = false, run = 0;
 let nodes = new Map();              // u -> élément de carte, conservé d'un état à l'autre
-let downs = new Set(), hiddenLane = null;   // cartes face cachée, lieu pas encore retourné
+let downs = new Set(), hiddenLane = null, foeStaged = [];   // cartes face cachée, lieu pas encore retourné
 FX.speed = store.get('speed', 1);
 FX.muted = store.get('muted', false);
 FX.novib = store.get('novib', false);
@@ -22,6 +22,8 @@ FX.low = store.get('low', false);
 let menu;
 
 // ---------- cartes ----------
+const ICONS = {1:'⭐',2:'🥊',3:'🪶',4:'🧪',5:'⛰️',6:'🪨',7:'🐛',8:'👻',9:'⚙️',10:'🔥',11:'💧',12:'🌿',13:'⚡',14:'🔮',15:'❄️',16:'🐉',17:'🌑',18:'✨'};
+const typeTags = id => CARDS[id].types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${ICONS[t]} ${TYPES[t][0]}</span>`).join('');
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
@@ -50,7 +52,7 @@ function tilt(card) {                 // reflet et inclinaison 3D sur la carte a
 }
 function details(id, opts = {}) {
   const d = CARDS[id];
-  const tags = d.types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${TYPES[t][0]}</span>`).join('');
+  const tags = typeTags(id);
   const lines = [`<h4>« ${esc(A[id].name)} »</h4>`, ...textOf(id).map(l => `<p><b>${l.when} :</b> ${esc(l.text)}</p>`)];
   if (id === 351) lines.push(`<p><b>Forme :</b> suit la météo du lieu (Feu, Eau ou Glace), +4 PC.</p>`);
   if (d.form) lines.push(`<p><b>Forme :</b> ${esc(d.form.text)}</p>`);
@@ -80,11 +82,11 @@ function skeleton() {
     <div class="foe"><button class="ghost2" data-go="home" aria-label="Quitter la partie">‹</button><button class="avatar" id="avatar" data-go="taunt" aria-label="Adversaire"></button><div class="who"><b>${Trainers.LIST[level].name}</b><span id="foeinfo"></span></div><div class="foehand" id="foehand"></div>
       <span class="turn" id="turn"></span><button class="ghost2" data-go="speed" id="speed"></button><button class="ghost2" data-go="mute" id="mute2"></button></div>
     <div class="bubble" id="bubble"></div>
-    <div class="board">${[0,1,2].map(i => `<div class="lane" data-laneidx="${i}">
+    <div class="board">${[0,1,2].map(i => `<div class="lane">
       <div class="cards top" id="top${i}"></div>
       <button class="place hidden" data-lane="${i}" id="place${i}"><span class="score" id="foescore${i}">0</span>
         <span class="info" id="info${i}"></span><span class="score" id="myscore${i}">0</span></button>
-      <div class="cards" id="bot${i}"></div></div>`).join('')}</div>
+      <div class="cards mine" id="bot${i}" data-lane="${i}"></div></div>`).join('')}</div>
     <div class="me"><div class="hand" id="hand"></div><div class="hint" id="hint"></div>
       <div class="actions"><div class="energy" id="energy"></div>
         <button class="btn gold" data-go="mega" id="megabtn"></button><button class="btn primary" data-go="end" id="endbtn"></button></div></div></div>`;
@@ -151,6 +153,13 @@ function draw(g, ev = {}) {
     changes.push({c, n, ...paint(n, g, c, {cls:p ? 'foecard' : picked ? 'staged' : megaMode && CARDS[c.id].megas.length ? 'megable' : '', mega:picked ? CARDS[c.id].megas[megaPick.i] : null})});
     lanes[i][p].push(n);
   }
+  for (const m of foeStaged) {          // cartes adverses posées, pas encore retournées
+    const c = s.players[1].hand.find(x => x.u === m.u);
+    if (!c) continue;
+    const n = cardNode(c);
+    paint(n, g, c, {cls:'foecard facedown'});
+    n.dataset.zone = 'foe'; lanes[m.lane][1].push(n);
+  }
   for (const c of s.players[0].hand) {
     const move = staged.find(m => m.u === c.u), n = cardNode(c);   // reste posée jusqu'à sa révélation
     const mega = move && megaPick?.u === c.u ? CARDS[c.id].megas[megaPick.i] : null;
@@ -163,14 +172,14 @@ function draw(g, ev = {}) {
   }
   for (let i = 0; i < 3; i++) {
     $('#top' + i).classList.toggle('five', g.cap(i) > 4); $('#bot' + i).classList.toggle('five', g.cap(i) > 4);
-    for (const p of [0,1]) for (const n of lanes[i][p]) if (n.dataset.zone !== 'staged') n.dataset.zone = p ? 'foe' : 'board';
+    for (const p of [0,1]) for (const n of lanes[i][p]) if (n.dataset.zone !== 'staged' || p) n.dataset.zone = p ? 'foe' : 'board';
     place($('#top' + i), lanes[i][1]); place($('#bot' + i), lanes[i][0]);
     const l = hiddenLane === i ? null : g.loc(i), box = $('#place' + i), me = g.total(0, i), them = g.total(1, i);
     $('#info' + i).innerHTML = l ? `<em>${l.emoji}</em><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>`
       : `<em>❔</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
     box.classList.toggle('hidden', !l);
     box.classList.toggle('winning', me > them); box.classList.toggle('losing', them > me);
-    box.classList.toggle('target', planning && !!selected && canDrop(handCard(selected), i));
+    $('#bot' + i).classList.toggle('target', planning && !!selected && canDrop(handCard(selected), i));
     score('#myscore' + i, me, 0); score('#foescore' + i, them, 1);
   }
   hand.forEach((n, i) => n.style.setProperty('--k', i - (hand.length - 1) / 2));
@@ -184,7 +193,7 @@ function draw(g, ev = {}) {
   $('#mute2').textContent = FX.muted ? '🔇' : '🔊';
   const left = planning ? energyLeft() : s.players[0].energy;
   $('#energy').innerHTML = `<b>⚡${left}</b>` + '<u></u>'.repeat(Math.min(10, Math.max(0, left)));
-  $('#hint').textContent = !planning || s.over ? '' : megaMode ? 'Touchez le Pokémon à méga-évoluer.' : selected ? 'Touchez un lieu. Touchez encore la carte pour ses détails.' : 'Glissez une carte sur un lieu.';
+  $('#hint').textContent = !planning || s.over ? '' : megaMode ? 'Touchez le Pokémon à méga-évoluer.' : selected ? 'Touchez une case allumée. Touchez encore la carte pour ses détails.' : 'Glissez une carte dans votre moitié d\'un lieu.';
   const me = s.players[0], mb = $('#megabtn'), eb = $('#endbtn');
   const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => CARDS[c.id].megas.length);
   mb.textContent = me.mega ? '🧬 Utilisée' : megaPick ? '🧬 Annuler' : '🧬 Méga';
@@ -209,11 +218,11 @@ function animate(old, changes, ev) {
         n.animate([{transform:`translate(${dx}px,${dy}px) scale(${k})`, zIndex:20}, {transform:'none', zIndex:20}], {duration:FX.ms(420), easing:SPRING});
     } else if (n.dataset.zone === 'foe') {
       const a = FX.center($('#foehand')), b = FX.center(n);
+      n.animate([{transform:`translate(${a.x - b.x}px,${a.y - b.y}px) scale(.4) rotate(-18deg)`, zIndex:20}, {transform:'translateY(-14px) scale(1.3)', zIndex:20, offset:.65}, {transform:'none', zIndex:20}], {duration:FX.ms(520), easing:'ease-in-out'});
+    } else {                             // pioche : la carte arrive de dos puis se retourne
       n.classList.add('facedown');
-      n.animate([{transform:`translate(${a.x - b.x}px,${a.y - b.y}px) scale(.3) rotateY(0)`, zIndex:20}, {transform:'translateY(-14px) scale(1.35) rotateY(90deg)', zIndex:20, offset:.7}, {transform:'none', zIndex:20}], {duration:FX.ms(560), easing:'ease-in-out'});
-      setTimeout(() => n.classList.remove('facedown'), FX.ms(390));
-    } else {
-      n.animate([{transform:'translate(30vw,40px) rotate(25deg) scale(.6)', opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(480), easing:SPRING});
+      n.animate([{transform:'translate(40vw,30px) rotate(20deg) scale(.8)'}, {transform:'translateY(-22px) scale(1.15)', offset:.55}, {transform:'translateY(-22px) scale(1.15)'}], {duration:FX.ms(700), easing:'ease-out'})
+        .finished.catch(() => {}).then(() => flip(n, () => n.classList.remove('facedown'), '#59d4ff'));
     }
   }
   // disparitions : les cartes mises K.O. explosent sur place
@@ -285,7 +294,7 @@ function start() {
   const mineIds = menu.deckIds();
   game = Game.create([mineIds.length === 12 ? mineIds.slice() : Bot.buildDeck(), Bot.buildDeck()]);
   staged = []; megaPick = null; selected = null; megaMode = false; nodes = new Map();
-  downs = new Set(); hiddenLane = null;
+  downs = new Set(); hiddenLane = null; foeStaged = [];
   document.querySelectorAll('.bigplace').forEach(n => n.remove());
   $('#sub').textContent = 'Combat contre ' + Trainers.LIST[level].name;
   document.body.classList.add('ingame');
@@ -308,7 +317,7 @@ async function intro(token) {
 }
 // Retournement 3D d'une carte : `swap` change la face visible à mi-course.
 async function flip(n, swap, color) {
-  const half = (from, to) => n.animate([from, to], {duration:FX.ms(170), easing:'ease-in-out', fill:'forwards'}).finished.catch(() => {});
+  const half = (from, to) => n.animate([from, to], {duration:FX.ms(240), easing:'ease-in-out', fill:'forwards'}).finished.catch(() => {});
   await half({transform:'perspective(500px) rotateY(0) scale(1)'}, {transform:'perspective(500px) rotateY(90deg) scale(1.35) translateY(-8px)'});
   swap();
   await half({transform:'perspective(500px) rotateY(-90deg) scale(1.35) translateY(-8px)'}, {transform:'perspective(500px) rotateY(0) scale(1.15)'});
@@ -356,7 +365,11 @@ async function endTurn() {
   delete game.hook;
   downs = new Set(moves.map(m => m.u));
   for (const m of moves) { const n = nodes.get(m.u); await flip(n, () => n.classList.add('facedown'), '#59d4ff'); }
+  // l'adversaire pose à son tour ses cartes, de dos : on les voit avant la révélation
+  if (token !== run) return;
   let prev = view;
+  for (const m of bot.plays) { foeStaged.push(m); draw(prev); FX.sound('drop'); await FX.wait(260); }
+  if (bot.plays.length || moves.length) await FX.wait(650);
   for (const {ev, state} of frames) {
     if (token !== run) return;
     const g = new Game(state);
@@ -364,7 +377,7 @@ async function endTurn() {
     prev = g;
   }
   if (token !== run) return;
-  staged = []; megaPick = null; downs.clear();
+  staged = []; megaPick = null; downs.clear(); foeStaged = [];
   busy = false; draw(game);
   if (game.s.over) result();
 }
@@ -373,10 +386,11 @@ async function step(ev, g, prev) {
   if (ev.type === 'play') {
     staged = staged.filter(m => m.u !== ev.u);
     const c = g.side(ev.p, ev.lane).find(x => x.u === ev.u);
-    if (ev.p) downs.add(ev.u);              // la carte adverse arrive face cachée
+    foeStaged = foeStaged.filter(m => m.u !== ev.u);
+    downs.add(ev.u);                        // reste de dos jusqu'au retournement
     draw(g, ev);
     const n = nodes.get(ev.u);
-    await FX.wait(ev.p ? 620 : 120);
+    await FX.wait(300);
     if (!n?.isConnected) return;
     await flip(n, () => { downs.delete(ev.u); n.classList.remove('facedown'); }, colors(c.id)[0]);
     const big = CARDS[c.id].cost >= 5 || CARDS[c.id].legend;
@@ -529,7 +543,7 @@ function showPeek(target) {
     const d = CARDS[id], form = c && c.lane >= 0 ? view.formOf(c) : null;
     const power = !c ? d.power : c.lane >= 0 ? view.power(c) : d.power + c.mod;
     const diff = power - d.power;
-    html = cardHTML(id, {power, pid:c?.mega?.pid || form?.pid, name:c?.mega?.name}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3>
+    html = cardHTML(id, {power, pid:c?.mega?.pid || form?.pid, name:c?.mega?.name}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${typeTags(id)}</div>
       <h4>« ${esc(A[id].name)} »</h4>${textOf(id).map(l => `<p><b>${l.when} :</b> ${esc(l.text)}</p>`).join('')}
       ${form ? `<p>✨ Forme ${esc(form.name)} active</p>` : d.form ? `<p>✨ ${esc(d.form.text)}</p>` : ''}
       ${diff ? `<p class="${diff > 0 ? 'good' : 'bad'}">${diff > 0 ? '+' : ''}${diff} PC en ce moment</p>` : ''}</div>`;
@@ -577,7 +591,7 @@ addEventListener('pointermove', e => {
     FX.sound('pick');
     const c = handCard(drag.u), was = staged.find(m => m.u === drag.u);
     staged = staged.filter(m => m !== was);
-    [0,1,2].forEach(i => $('#place' + i).classList.toggle('target', canDrop(c, i)));
+    [0,1,2].forEach(i => $('#bot' + i).classList.toggle('target', canDrop(c, i)));
     if (was) staged.push(was);
   }
   const lean = Math.max(-18, Math.min(18, (e.clientX - drag.px) * 1.4));
@@ -587,7 +601,7 @@ addEventListener('pointermove', e => {
   drag.ghost.style.transform = `translate(${e.clientX - drag.w * .57}px,${e.clientY - drag.w * 1.3}px) perspective(500px) rotateY(${lean * 1.8}deg) rotateX(${-pitch}deg) rotate(${lean * .4}deg)`;
   drag.ghost.style.setProperty('--shine', `${50 - lean * 5}%`);
   if (Math.random() < .35) FX.burst(e.clientX, e.clientY - drag.w * .6, colors(handCard(drag.u).id)[0], 1, {power:40, g:120});
-  const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lane');
+  const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cards.mine');
   if (lane !== drag.lane) { drag.lane?.classList.remove('over'); lane?.classList.add('over'); drag.lane = lane; }
 });
 function endDrag(e) {
@@ -598,7 +612,7 @@ function endDrag(e) {
   d.lane?.classList.remove('over');
   const from = d.ghost.getBoundingClientRect();
   d.ghost.remove(); d.n.style.opacity = '';
-  if (e.type === 'pointerup' && d.lane) stage(d.u, +d.lane.dataset.laneidx);
+  if (e.type === 'pointerup' && d.lane) stage(d.u, +d.lane.dataset.lane);
   else if (d.n.dataset.zone === 'staged' && e.type === 'pointerup') unstage(d.u);
   else draw(game);
   const to = FX.center(d.n);
@@ -617,7 +631,7 @@ function toggleMute() {
 document.addEventListener('click', e => {
   if (swallow) { swallow = false; return; }
   if (e.target === modal) return closeModal();
-  const t = e.target.closest('button');
+  const t = e.target.closest('button, .cards.mine');
   if (!t) return;
   const d = t.dataset;
   if (t.id === 'theme') {
@@ -637,8 +651,9 @@ document.addEventListener('click', e => {
   if (busy) return;
   if (d.go === 'end') return endTurn();
   if (d.go === 'mega') { if (megaPick) megaPick = null; else megaMode = !megaMode; selected = null; FX.sound('pick'); return draw(game); }
-  if (d.lane !== undefined && selected) return stage(selected, +d.lane);
+  if (t.matches('.cards')) return selected ? stage(selected, +d.lane) : undefined;
   if (d.lane !== undefined) {
+    if (selected) return refuse('Posez la carte dans votre moitié, sous le lieu.', $('#bot' + d.lane));
     const l = view.loc(+d.lane);
     if (l) sheet(`<h3>${l.emoji} ${esc(l.name)}</h3><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
   }
