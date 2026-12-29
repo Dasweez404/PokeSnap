@@ -42,6 +42,21 @@ let menu;
 const look = id => store.get('looks', {})[id] || 0;       // variante choisie, carte par carte
 const deco = (id, v = look(id)) => Scenes.backdrop(CARDS[id].types, colors(id), id, v);
 const fullCls = id => store.get('full', false) ? `full ${deco(id)} ` : '';
+// image importée par le joueur : elle ne vaut que pour la forme de base
+const custom = (id, pid) => pid === id ? PT.Pics.get(id) : null;
+const artOf = (id, pid) => custom(id, pid) || ART(pid);
+const ownCls = (id, pid) => custom(id, pid) ? 'own ' : '';
+function applyPic(id) {
+  const own = !!PT.Pics.get(id);
+  for (const n of document.querySelectorAll(`[data-mon="${id}"]`)) {
+    const img = n.querySelector('.pic img');
+    if (+img.dataset.pid !== id) continue;
+    img.src = artOf(id, id);
+    n.classList.toggle('own', own);
+  }
+  const remove = $(`[data-unpic="${id}"]`);
+  if (remove) { remove.hidden = !own; $(`[data-pic="${id}"]`).textContent = own ? 'Changer mon image' : 'Importer une image'; }
+}
 function setLook(id, v) {
   store.set('looks', {...store.get('looks', {}), [id]:v});
   for (const n of document.querySelectorAll(`[data-mon="${id}"]`)) n.className = n.className.replace(/\bdeco-\S+/, deco(id, v));
@@ -54,8 +69,8 @@ const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'É
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
-  return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
-    <em></em><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, d.power)}">${pow}</b>
+  return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${ownCls(id, pid)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
+    <em></em><div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, d.power)}">${pow}</b>
     <i></i><span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
 }
 const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
@@ -98,10 +113,12 @@ function details(id, opts = {}) {
   const looks = !store.get('full', false) ? '' : `<div class="looks" role="group" aria-label="Variante de la carte">${Scenes.LOOKS.map((name, i) =>
     `<button class="${deco(id, i)}" data-look="${i}" data-card="${id}" aria-pressed="${i === look(id)}"><i></i>${name}</button>`).join('')}</div>`;
   sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody"><div class="stage card-art ${fullCls(id)}${d.legend ? 'legend' : ''}" data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
-        <div class="pic"><img src="${ART(pid)}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
+    <div class="dbody"><div class="stage card-art ${fullCls(id)}${ownCls(id, pid)}${d.legend ? 'legend' : ''}" data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
+        <div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
         <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, d.power)}" title="PC">${pow}</b></div>
-      <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${looks}${lines.join('')}${opts.extra || ''}
+      <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${looks}
+      <div class="picrow"><button class="btn" data-pic="${id}">${PT.Pics.get(id) ? 'Changer mon image' : 'Importer une image'}</button><button class="btn" data-unpic="${id}"${PT.Pics.get(id) ? '' : ' hidden'}>Retirer mon image</button>
+        <input type="file" id="picfile" data-for="${id}" accept="image/*" hidden></div>${lines.join('')}${opts.extra || ''}
       <div class="row">${prev ? `<button class="btn" data-id="${prev}" aria-label="Carte précédente">←</button>` : ''}${opts.buttons || ''}${next ? `<button class="btn" data-id="${next}" aria-label="Carte suivante">→</button>` : ''}</div></div>`, 'drawer');
 }
 
@@ -187,9 +204,11 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   const status = Object.keys(STATUS).filter(k => c.st[k]).join(' ');
   const before = n._ || {power, pid, status};
   n._ = {power, pid, status};
-  n.className = `card ${fullCls(c.id)}${cls}${CARDS[c.id].legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
+  n.className = `card ${fullCls(c.id)}${ownCls(c.id, pid)}${cls}${CARDS[c.id].legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
   const img = n.querySelector('img');
-  if (!img.src.endsWith(`/${pid}.png`)) { img.src = ART(pid); n.style.setProperty('--art', `url(${ART(pid)})`); }
+  const src = artOf(c.id, pid);
+  if (img.getAttribute('src') !== src) { img.src = src; n.style.setProperty('--art', `url(${ART(pid)})`); }
+  img.dataset.pid = pid;
   img.loading = 'eager';
   n.querySelector('.cost').textContent = cost ?? CARDS[c.id].cost;
   const p = n.querySelector('.pow');
@@ -1135,6 +1154,8 @@ document.addEventListener('click', e => {
   if (t.id === 'mute' || d.go === 'mute') return toggleMute();
   if ('close' in d) return dismiss();
   if (d.look !== undefined) return setLook(+d.card, +d.look);
+  if (d.pic !== undefined) return $('#picfile').click();
+  if (d.unpic !== undefined) return PT.Pics.remove(+d.unpic).then(() => applyPic(+d.unpic), () => toast('Impossible de retirer l\'image.'));
   if (d.go === 'online') return lobby();
   if (d.go === 'host') return hostRoom();
   if (d.go === 'join') return joinRoom();
@@ -1178,6 +1199,13 @@ document.addEventListener('input', e => {
   if (e.target.id === 'duel-code') e.target.value = cleanCode(e.target.value);
   menu.input(e);
 });
+document.addEventListener('change', e => {
+  const input = e.target;
+  if (input.id !== 'picfile' || !input.files[0]) return;
+  const id = +input.dataset.for;
+  PT.Pics.set(id, input.files[0]).then(() => { applyPic(id); FX.sound('pick'); }, () => toast('Image illisible, ou stockage indisponible.'));
+  input.value = '';
+});
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'duel-code') joinRoom(); });
 $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
 if (store.get('dark', false)) document.documentElement.dataset.theme = 'dark';
@@ -1185,6 +1213,7 @@ menu = PT.Menu({$, app, esc, store, el, cardHTML, sheet, closeModal, screen, det
   saved, chosen, setFoe:id => { store.set('opponent', id); if (id !== 'random') foe = Trainers.get(id); },
   duelInfo:() => { const d = duel.current(); return d && !d.over ? {name:d.opp.name, turn:d.turn} : null; }});
 duel = PT.Duel({store, on:duelEvents});
+PT.Pics.load().then(ids => ids.forEach(applyPic));
 // au chargement : on revient où on était, et on propose de reprendre ce qui a été interrompu
 const invite = cleanCode(new URLSearchParams(location.search).get('duel') || '');
 if (invite) history.replaceState(null, '', location.pathname);
