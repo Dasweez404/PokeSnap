@@ -57,12 +57,14 @@ PT.Menu = ui => {
       <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>${icon('pencil')}</i></button>
       <section class="hero"><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 1}`})).join('')}</div></section>
       </div><div class="home-b">
-      ${on ? `<button class="playbtn resume" data-go="resume"><b>REPRENDRE</b><small>Tour ${sv.state.turn}/${PT.TURNS} contre ${Trainers.get(sv.foe).name}</small></button>
-        <div class="subrow"><button class="btn" data-go="play">Nouvelle partie</button><button class="btn" data-go="askabandon">${icon('flag')} Abandonner</button></div>`
-      : `<button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${pick === 'random' ? 'un dresseur au hasard' : Trainers.get(pick).name}</small></button>`}
-      ${live ? `<button class="playbtn online" data-go="duelresume"><b>REPRENDRE LE DUEL</b><small>Tour ${live.turn}/${PT.TURNS} contre ${esc(live.name)}</small></button>
-        <button class="link quit" data-go="askduel">Abandonner le duel</button>`
-      : `<button class="playbtn online" data-go="online"><b>DUEL EN LIGNE</b><small>contre une vraie personne</small></button>`}
+      <div class="fights">
+        ${on ? `<button class="playbtn resume" data-go="resume"><b>REPRENDRE</b><small>Tour ${sv.state.turn}/${PT.TURNS} contre ${Trainers.get(sv.foe).name}</small></button>
+          <p class="under"><button class="link" data-go="play">Nouvelle</button><button class="link" data-go="askabandon">Abandonner</button></p>`
+        : `<button class="playbtn" data-go="play"><b>COMBATTRE</b><small>${pick === 'random' ? 'dresseur au hasard' : 'contre ' + Trainers.get(pick).name}</small></button><p class="under"></p>`}
+        ${live ? `<button class="playbtn online" data-go="duelresume"><b>DUEL</b><small>Reprendre, tour ${live.turn}/${PT.TURNS} contre ${esc(live.name)}</small></button>
+          <p class="under"><button class="link" data-go="askduel">Abandonner</button></p>`
+        : `<button class="playbtn online" data-go="online"><b>DUEL</b><small>en ligne, à deux</small></button><p class="under"></p>`}
+      </div>
       <h2 class="row2">Ton adversaire${pick === 'random' ? '' : `<button class="link" data-foe="random">${icon('dice')} Au hasard</button>`}</h2>${oppoCard(pick)}
       <h2>Ton deck</h2>
       <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt' : deck().ids.length + '/12'}</span></span>

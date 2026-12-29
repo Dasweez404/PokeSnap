@@ -652,7 +652,13 @@ body:not(.ingame) #toast{top:auto;bottom:104px}
 .playbtn:after{content:"";position:absolute;top:0;bottom:0;width:34%;left:-50%;background:#ffffff2e;transform:skewX(-20deg);animation:sheen 3.8s ease-in-out infinite}
 @keyframes sheen{55%,100%{left:140%}}
 .playbtn.resume{background:#1d8a4c}
-.subrow{display:flex;gap:8px;margin-top:-6px}.subrow .btn{flex:1;font-size:14px;padding:9px}
+/* combattre le bot et duel en ligne, côte à côte ; la ligne du dessous porte leurs actions secondaires */
+.fights{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto;grid-auto-flow:column;column-gap:8px;container-type:inline-size}
+.fights .playbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:78px;margin:0;padding:12px 6px}
+.fights .playbtn b{font-size:clamp(16px,6.4cqw,25px);letter-spacing:1px}
+.fights .playbtn small{font-size:12.5px;line-height:1.25}
+.under{display:flex;justify-content:center;gap:14px;margin:0}
+.under:not(:empty){padding-top:6px}
 .oppo{--c:#8a93a8;display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--line);border-left:8px solid var(--c);border-radius:16px;padding:10px 12px;text-align:left}
 .oppo .face{width:74px;height:74px}
 .oppo .id{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
@@ -743,9 +749,7 @@ body:not(.ingame) #toast{top:auto;bottom:104px}
 @media (orientation:landscape) and (max-height:520px){.foes h4{top:51px}}
 
 /* duel en ligne */
-.playbtn.online{--red:#1f7ac2;--red2:#155384;padding:13px 16px}
-.playbtn.online b{font-size:21px}
-.home .quit{display:block;margin:-4px auto 0}
+.playbtn.online{--red:#1f7ac2;--red2:#155384}
 .lobby .dbody{display:flex;flex-direction:column;gap:12px}
 .lobby .btn.big{display:flex;align-items:center;justify-content:center;gap:8px;padding:15px;font-size:16px}
 .lobby .or{display:flex;align-items:center;gap:10px;margin:2px 0;color:var(--mute);font-size:13px}
