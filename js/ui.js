@@ -30,7 +30,7 @@ const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || 
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   return `<button class="card ${d.legend ? 'legend ' : ''}${o.cls || ''}" ${o.attr || ''} style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
-    <u></u><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, d.power)}">${pow}</b>
+    <em></em><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, d.power)}">${pow}</b>
     <i></i><span>${esc(o.name || d.name)}</span></button>`;
 }
 const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
@@ -63,7 +63,7 @@ function details(id, opts = {}) {
   const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
   const [prev, next] = opts.nav || [];
   sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">✕</button></div>
-    <div class="dbody"><div class="stage card-art" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})">
+    <div class="dbody"><div class="stage card-art ${d.legend ? 'legend' : ''}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
         <div class="pic"><img src="${ART(pid)}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
         <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, d.power)}" title="PC">${pow}</b></div>
       <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${lines.join('')}${opts.extra || ''}
