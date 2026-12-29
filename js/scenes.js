@@ -64,7 +64,7 @@ function scene(name) {
   if (!cache.has(name)) {
     const b = BIOMES[BY_PLACE[name] || 'field'];
     const r = rng([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 2147483646, 7) + 1);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${b.sky[0]}"/><stop offset="1" stop-color="${b.sky[1]}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#s)"/>${b.draw(r)}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><rect width="${W}" height="${H}" fill="${b.sky[0]}"/>${b.draw(r)}</svg>`;
     cache.set(name, `url('data:image/svg+xml,${encodeURIComponent(svg)}')`);
   }
   return cache.get(name);
