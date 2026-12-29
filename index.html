@@ -12,10 +12,18 @@
 </head>
 <body>
 <header>
+  <i class="hdeco" aria-hidden="true"></i>
   <button class="brand" data-go="home"><span class="lens"></span><h1>PokéTriade<small id="sub">Duel de cartes</small></h1></button>
   <span><button class="ghost" id="mute" aria-label="Activer ou couper le son">🔊</button> <button class="ghost" id="theme" aria-label="Changer de thème">🌓</button></span>
 </header>
 <main id="app"></main>
+<nav class="dock" aria-label="Navigation">
+  <button data-go="home" data-tab="home"><i>🏠</i>Accueil</button>
+  <button data-go="deck" data-tab="deck"><i>🎴</i>Decks</button>
+  <button class="dbig" data-go="play" aria-label="Combattre"><i>⚔️</i></button>
+  <button data-go="options" data-tab="options"><i>⚙️</i>Options</button>
+  <button data-go="rules"><i>📖</i>Règles</button>
+</nav>
 <div id="modal" hidden></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <div id="banner" aria-hidden="true"></div>

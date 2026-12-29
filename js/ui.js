@@ -49,8 +49,16 @@ function details(id, opts = {}) {
   if (id === 351) lines.push(`<p><b>Forme :</b> suit la météo du lieu (Feu, Eau ou Glace), +4 PC.</p>`);
   if (d.form) lines.push(`<p><b>Forme :</b> ${esc(d.form.text)}</p>`);
   if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, soigne et immunise contre les statuts.</p>`);
-  sheet(`${cardHTML(id, opts.card)}<h3>${esc(opts.card?.name || d.name)}</h3><div>${tags}</div>${lines.join('')}${opts.extra || ''}
-    <div class="row">${opts.buttons || ''}<button class="btn" data-close>Fermer</button></div>`);
+  const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
+  const bits = Array.from({length:18}, (_, i) => { const t = d.types[i % d.types.length];
+    return `<u class="p t${t}" style="--x:${(i * 53) % 97}%;--s:${14 + (i * 7) % 22}px;--t:${3 + (i * 3) % 5}s;--d:-${(i * 11) % 17 / 3}s;--c:${TYPES[t][1]}">${t === 10 || t === 11 ? '' : ICONS[t]}</u>`; }).join('');
+  const [prev, next] = opts.nav || [];
+  sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">✕</button></div>
+    <div class="dbody"><div class="stage card-art" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})">${bits}
+        <div class="pic"><img src="${ART(pid)}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
+        <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${pow > d.power ? 'up' : pow < d.power ? 'down' : ''}" title="PC">${pow}</b></div>
+      <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${lines.join('')}${opts.extra || ''}
+      <div class="row">${prev ? `<button class="btn" data-id="${prev}" aria-label="Carte précédente">←</button>` : ''}${opts.buttons || ''}${next ? `<button class="btn" data-id="${next}" aria-label="Carte suivante">→</button>` : ''}</div></div>`, 'drawer');
 }
 
 // ---------- écrans ----------
@@ -171,7 +179,8 @@ function draw(g, ev = {}) {
       : `<em>❔</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
     box.classList.toggle('hidden', !l);
     box.style.setProperty('--loc', l ? l.color : '#b9ad97');
-    box.classList.toggle('winning', me > them); box.classList.toggle('losing', them > me);
+    const lead = g.leader(i);
+    box.classList.toggle('winning', lead === 0); box.classList.toggle('losing', lead === 1);
     $('#bot' + i).classList.toggle('target', planning && !!selected && canDrop(handCard(selected), i));
     score('#myscore' + i, me, 0); score('#foescore' + i, them, 1);
   }

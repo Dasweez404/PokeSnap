@@ -32,10 +32,10 @@ function evaluate(g, p) {
   for (let t = g.s.turn; t <= PT.TURNS; t++) coming += t;
   let points = 0;
   const pr = [0,1,2].map(i => {
-    const diff = g.total(p, i) - g.total(1 - p, i);
-    points += diff;
+    const sense = g.sense(i), raw = g.total(p, i) - g.total(1 - p, i), diff = raw * sense;
+    points += raw;
     const room = g.cap(i) - g.side(1 - p, i).length;
-    const threat = room > 0 ? Math.min(coming * .75, room * 7) : 0;
+    const threat = room > 0 && sense > 0 ? Math.min(coming * .75, room * 7) : 0;
     return 1 / (1 + Math.exp(-(diff - threat) / (1.5 + threat * .5)));
   });
   const [a, b, c] = pr;

@@ -33,6 +33,7 @@ PT.Menu = ui => {
 
   // ---------- accueil ----------
   function home() {
+    document.body.dataset.tab = 'home';
     $('#sub').textContent = 'Duel de cartes';
     const ids = deck().ids.length >= 5 ? deck().ids : DEX.map(r => r[0]);
     const fan = ids.slice().sort(() => Math.random() - .5).slice(0, 5);
@@ -41,6 +42,9 @@ PT.Menu = ui => {
     screen(`<div class="home">
       <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>✏️</i></button>
       <section class="hero"><div class="rays"></div><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 2}`})).join('')}</div></section>
+      ${(() => { const list = Object.values(CARDS), c = list[Math.floor(Date.now() / 864e5) * 131 % list.length], line = textOf(c.id)[0];
+        return `<button class="daily" data-peek="${c.id}" style="--c1:${TYPES[c.types[0]][1]}"><span class="dp"><img src="${ART(c.id)}" alt=""></span>
+          <span class="dt"><small>⭐ Ta carte du jour · #${String(c.id).padStart(4, '0')}</small><b>${esc(c.name)}</b><span>${line ? `${line.when} : ${esc(line.text)}` : 'Une carte sans talent, toute en puissance.'}</span></span></button>`; })()}
       <button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${Trainers.LIST[ui.level()].name}</small></button>
       <h2>Ton adversaire</h2>
       <div class="rivals">${Object.entries(Trainers.LIST).map(([k, t]) => `<button class="rival ${k === ui.level() ? 'on' : ''}" data-level="${k}" aria-pressed="${k === ui.level()}">
@@ -49,9 +53,6 @@ PT.Menu = ui => {
       <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt ✓' : deck().ids.length + '/12'}</span></span>
         <span class="minis">${Array.from({length:SIZE}, (_, i) => deck().ids[i] ? `<img src="${ART(deck().ids[i])}" alt="" loading="lazy">` : '<u></u>').join('')}</span>
         ${ready ? '' : '<small>Deck incomplet : un deck aléatoire sera utilisé.</small>'}</button>
-      <nav class="tiles"><button data-go="deck"><i>🎴</i>Collection<small>${DEX.length} cartes</small></button>
-        <button data-go="options"><i>⚙️</i>Options<small>son, vitesse</small></button>
-        <button data-go="rules"><i>📖</i>Règles<small>2 minutes</small></button></nav>
       <p class="record">🏆 ${stats.win} victoires · 💀 ${stats.lose} défaites · 🔥 série de ${stats.streak}</p></div>`);
   }
 
@@ -59,6 +60,7 @@ PT.Menu = ui => {
     sheet(`<h3>Règles</h3>
     <p>6 tours, 3 lieux (révélés aux tours 1 à 3). Au tour N vous avez N Énergie et vous piochez 1 carte.</p>
     <p>Faites glisser une carte sous un lieu, dans votre moitié. Maintenez le doigt sur une carte ou un lieu pour lire son effet.</p>
+    <p>Les attaques retirent des PC ; un Pokémon n'est K.O. que s'il tombe à 0. « Riposte » se déclenche la première fois qu'il perd des PC.</p>
     <p>Les deux camps jouent en même temps ; le camp en tête révèle en premier. Après le tour 6, gagnez 2 lieux sur 3. En cas d'égalité, le total de PC départage.</p>
     <p><b>Méga-Évolution :</b> une par partie, sur un de vos Pokémon.</p>
     <p><b>☠️ Poison :</b> -1 PC par tour (Poison et Acier immunisés).<br><b>🔥 Brûlure :</b> -2 PC (Feu immunisé).<br><b>💤 Sommeil :</b> aucun talent (arrivée, aura, fin de tour) jusqu'à la fin du tour suivant.</p>
@@ -68,6 +70,7 @@ PT.Menu = ui => {
   // ---------- options ----------
   const choice = (key, current, list) => `<div class="seg">${list.map(([v, label]) => `<button data-opt="${key}" data-val="${v}" class="${String(current) === String(v) ? 'on' : ''}">${label}</button>`).join('')}</div>`;
   function options() {
+    document.body.dataset.tab = 'options';
     $('#sub').textContent = 'Options';
     screen(`<div class="panel"><button class="btn back" data-go="home">‹ Accueil</button>
       <div class="opt"><b>Sons</b>${choice('muted', FX.muted, [[false, 'Activés'], [true, 'Coupés']])}</div>
@@ -110,6 +113,7 @@ PT.Menu = ui => {
       .sort((a, b) => dir * (typeof key(a) === 'string' ? key(a).localeCompare(key(b), 'fr') : key(a) - key(b)) || a.cost - b.cost || a.id - b.id);
   }
   function collection() {
+    document.body.dataset.tab = 'deck';
     $('#sub').textContent = 'Collection et decks';
     const opt = (v, l, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`;
     screen(`<div class="deckbar" id="deckbar"></div>
@@ -210,7 +214,8 @@ PT.Menu = ui => {
     if (d.toggle) { const from = modal() ? null : t.closest('.tile'); closeModal(); return toggle(+d.toggle, from), true; }
     if (d.id) {
       const id = +d.id, has = deck().ids.includes(id);
-      return details(id, {buttons:`<button class="btn primary" data-toggle="${id}" ${!has && deck().ids.length >= SIZE ? 'disabled' : ''}>${has ? 'Retirer du deck' : 'Ajouter au deck'}</button>`}), true;
+      const list = matches().map(c => c.id), at = list.indexOf(id), nav = at < 0 ? [] : [list[at - 1], list[at + 1]];
+      return details(id, {nav, buttons:`<button class="btn primary" data-toggle="${id}" ${!has && deck().ids.length >= SIZE ? 'disabled' : ''}>${has ? 'Retirer du deck' : 'Ajouter au deck'}</button>`}), true;
     }
     if (d.cost || d.type) {
       const set = d.cost ? filter.costs : filter.types, v = +(d.cost || d.type);

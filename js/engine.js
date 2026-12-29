@@ -87,19 +87,29 @@ class Game {
     return v;
   }
   total(p, i) { return this.side(p, i).reduce((s, c) => s + this.power(c), 0); }
-  winning(p, i) { return this.total(p, i) > this.total(1 - p, i); }
-  losing(p, i) { return this.total(p, i) < this.total(1 - p, i); }
-  leader(i) { const d = this.total(0, i) - this.total(1, i); return d > 0 ? 0 : d < 0 ? 1 : -1; }
+  winning(p, i) { return this.leader(i) === p; }
+  losing(p, i) { return this.leader(i) === 1 - p; }
+  // sens du lieu : -1 quand le plus petit total l'emporte (les deux camps doivent y être)
+  sense(i) { return this.loc(i)?.reverse && this.side(0, i).length && this.side(1, i).length ? -1 : 1; }
+  leader(i) { const d = (this.total(0, i) - this.total(1, i)) * this.sense(i); return d > 0 ? 0 : d < 0 ? 1 : -1; }
 
   // ---- actions ----
-  boost(c, n) { if (c && n) c.mod += n; }
+  boost(c, n) { if (c && n) { c.mod += n; if (n < 0) this.hurt(c); } }
+  // Riposte : la première fois qu'un Pokémon en jeu perd des PC
+  hurt(c) { if (c.lane < 0 || c.fl.hurt) return; const ab = this.ability(c); if (ab.ko) { c.fl.hurt = 1; ab.ko(this, c); } }
+  weakened() { return this.board(0).concat(this.board(1)).filter(c => c.mod < 0).length; }
+  attack(c, n) {
+    if (!c || c.lane < 0 || this.loc(c.lane)?.noKo || this.protected(c)) return;
+    this.boost(c, -n);
+    if (c.lane >= 0 && this.power(c) <= 0) this.ko(c);
+  }
   hasStatus(c) { return !!(c.st.poison || c.st.burn || c.st.sleep); }
   immune(c) {
     if (c.mega || this.ability(c).immune) return true;
     return c.lane >= 0 && this.side(c.p, c.lane).some(x => this.ability(x).guard && !this.muted(x));
   }
   poison(c) { if (c && !this.immune(c) && !this.typesOf(c).some(t => t === 4 || t === 9)) c.st.poison = 1; }
-  burn(c) { if (c && !c.st.burn && !this.immune(c) && !this.typesOf(c).includes(10)) { c.st.burn = 1; c.mod -= 2; } }
+  burn(c) { if (c && !c.st.burn && !this.immune(c) && !this.typesOf(c).includes(10)) { c.st.burn = 1; this.boost(c, -2); } }
   sleep(c) { if (c && !this.immune(c)) c.st.sleep = 2; }
   cure(c) { if (!c) return; if (c.st.burn) c.mod += 2; c.st = {}; }
   draw(p, n) {
@@ -146,12 +156,12 @@ class Game {
     const ab = this.ability(c);
     c.st = {};
     c.mega = null;
-    if (ab.ko) ab.ko(this, c);
+    if (ab.ko && !c.fl.hurt) { c.fl.hurt = 1; ab.ko(this, c); }
     return true;
   }
   canPlay(p, c, i, pending = 0) {
     const l = this.loc(i);
-    return this.side(p, i).length + pending < this.cap(i) && (!l?.canPlay || l.canPlay(this));
+    return this.side(p, i).length + pending < this.cap(i) && (!l?.canPlay || l.canPlay(this, c));
   }
 
   // ---- déroulement ----
@@ -218,7 +228,7 @@ class Game {
     }
     for (let i = 0; i < 3; i++) if (this.loc(i)?.end) { this.loc(i).end(this, i); this.emit('loc', {lane:i}); }
     for (const c of this.board(0).concat(this.board(1))) {
-      if (c.st.poison) c.mod--;
+      if (c.st.poison) this.boost(c, -1);
       if (c.st.sleep && !--c.st.sleep) delete c.st.sleep;
     }
     this.emit('tick');

@@ -27,7 +27,7 @@ const COND = {
   nombre:['s\'il y a au moins 2 adversaires ici', (g,c) => foes(g,c).length >= 2, .5],
   vide:['s\'il n\'y a aucun adversaire ici', (g,c) => !foes(g,c).length, .35],
   statut:['si un adversaire ici a un statut', (g,c) => foes(g,c).some(f => g.hasStatus(f)), .25],
-  ko:['après un K.O. dans la partie', g => g.s.koCount > 0, .45],
+  ko:['si un Pokémon en jeu a perdu des PC', g => g.weakened() > 0, .7],
   dort:['tant qu\'il dort', (g,c) => !!c.st.sleep, .6],
   degat:['si ses PC ont été réduits', (g,c) => c.mod < 0, .25],
   main:['si vous avez au moins 3 cartes en main', (g,c) => g.s.players[c.p].hand.length >= 3, .6],
@@ -40,7 +40,7 @@ const PER = {
   adv:['par adversaire ici', (g,c) => foes(g,c).length, 1.7],
   al:['par autre allié ici', (g,c) => mates(g,c).length, 1.7],
   main:['par carte dans votre main', (g,c) => g.s.players[c.p].hand.length, 2.5],
-  ko:['par K.O. dans la partie', g => Math.min(4, g.s.koCount), 1],
+  ko:['par Pokémon affaibli en jeu', g => Math.min(4, g.weakened()), 1.3],
   stat:['par adversaire ayant un statut', (g,c) => g.board(1 - c.p).filter(f => g.hasStatus(f)).length, 1],
   type:['par allié ici du même type', (g,c) => mates(g,c).filter(a => g.typesOf(a).some(t => isType(g,c,t))).length, .9],
   eng:['par Énergie non dépensée', (g,c) => g.s.players[c.p].energy, .8],
@@ -85,8 +85,8 @@ const VERB = {
   dort:{text:(n,k) => k === 'moi' ? 's\'endort' : `endort ${direct(k)}`, run:(g,c,l) => l.forEach(x => { if (x === c) c.st.sleep = 2; else g.sleep(x); }), value:(n,w,k) => k === 'moi' ? -1.5 : 1.1 * w},
   soin:{text:(n,k) => k === 'moi' ? 'soigne ses statuts' : `soigne les statuts de ${direct(k).replace(/^tous /, '')}`, run:(g,c,l) => l.forEach(x => x && g.cure(x)), value:(n,w) => .4 * w},
   reset:{text:(n,k) => `annule les bonus de PC de ${direct(k)}`, run:(g,c,l) => l.forEach(x => { if (x && x.mod > 0) x.mod = 0; }), value:(n,w) => w},
-  ko:{text:(n,k) => n >= 99 ? `met K.O. ${direct(k)}` : `met K.O. ${direct(k)} s'il a ${n} PC ou moins`,
-    run:(g,c,l,n) => l.forEach(x => { if (x && g.power(x) <= n) g.ko(x); }), value:(n,w) => Math.min(n, 8) * .55 * w},
+  // une attaque retire des PC ; le K.O. n'arrive que si la cible tombe à 0
+  ko:{text:(n,k) => `attaque ${direct(k)} : -${n} PC`, run:(g,c,l,n) => l.forEach(x => g.attack(x, n)), value:(n,w) => n * w},
   souffle:{text:(n,k) => `souffle ${direct(k)} vers un autre lieu`, run:(g,c,l) => l.forEach(x => g.push(x)), value:(n,w) => 1.6 * w},
   vole:{text:(n,k) => `vole ${n} PC ${TARGET[k][0]}`, run:(g,c,l,n) => l.forEach(x => { if (x) { g.boost(x, -n); g.boost(c, n); } }), value:(n,w) => n * 1.8 * w},
   copie:{text:(n,k) => `prend les PC de ${direct(k)} s'ils sont supérieurs`, run:(g,c,l) => l.forEach(x => x && g.boost(c, Math.max(0, g.power(x) - g.power(c)))), value:() => 2},
@@ -116,10 +116,10 @@ const VERB = {
 const FLAGS = {
   immu:['immunisé contre les statuts', 'immune', .6],
   garde:['lui et vos alliés ici sont immunisés contre les statuts', 'guard', 1],
-  protege:['vos Pokémon ici ne peuvent être ni mis K.O. ni soufflés', 'protect', 1.6],
-  ancre:['il ne peut être ni mis K.O. ni soufflé', 'anchor', .8],
+  protege:['vos Pokémon ici sont à l\'abri des attaques et du souffle', 'protect', 1.6],
+  ancre:['il est à l\'abri des attaques et du souffle', 'anchor', .8],
 };
-const WHEN = {A:'Arrivée', T:'Talent', F:'Fin de tour', K:'K.O.'};
+const WHEN = {A:'Arrivée', T:'Talent', F:'Fin de tour', K:'Riposte'};
 
 function parse(clause) {
   // « Quand verbe cible ?condition » — la condition peut aussi suivre le quand : « T?perd +4 moi »

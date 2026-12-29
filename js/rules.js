@@ -39,37 +39,62 @@ const CASTFORM = {10:[10013,'Solaire'], 11:[10014,'Eau de Pluie'], 15:[10015,'Bl
 
 // ---- Lieux ----
 const L = [];
-const INK = {'🏥':'#ff7b93','🫧':'#7a8f3c','🔥':'#e8622c','🍄':'#b5548f','⛩️':'#d9483b','🗿':'#8a8577','🪨':'#8d7358','🌾':'#c9a227','🏔️':'#5aa9d6',
-  '🏟️':'#3d6fd6','🥚':'#e8a13c','🏭':'#c2465a','🔋':'#3aa66b','🏜️':'#cf9a4a','♨️':'#d9777a','🕯️':'#6a5a8c','🌪️':'#5f9ea8','🏡':'#6ea84f'};
-const loc = (name, emoji, text, hooks = {}) => L.push({name, emoji, text, color:INK[emoji] || '#888', ...hooks});
-const boostType = (name, emoji, types, n = 3) => loc(name, emoji,
-  `Les Pokémon ${types.map(tn).join(' et ')} ont +${n} PC ici.`,
-  {power:(g,c) => g.typesOf(c).some(t => types.includes(t)) ? n : 0, weather:types[0], color:T[types[0]][1]});
-boostType('Volcan Braisier','🌋',[10]); boostType('Lagon Turquoise','🌊',[11]); boostType('Sous-Bois Ancien','🌳',[12,7]);
-boostType('Barrage Voltaïque','⚡',[13]); boostType('Dojo des Cimes','🥋',[2]); boostType('Grotte de Givre','❄️',[15]);
-boostType('Manoir Grinçant','👻',[8,17]); boostType('Nid Céleste','🐉',[16]); boostType('Jardin des Lutins','🧚',[18]);
-boostType('Observatoire Mental','🔮',[14]); boostType('Mine Profonde','⛏️',[5,9]); boostType('Canyon des Fossiles','🦴',[6]);
-boostType('Falaises aux Vents','🪶',[3]); boostType('Décharge Fumante','☠️',[4]);
-loc('Centre de Soins','🏥','Un Pokémon qui arrive ici est soigné et gagne +1 PC.', {enter:(g,c) => { g.cure(c); g.boost(c, 1); }});
-loc('Marais Vaseux','🫧','Les Pokémon qui arrivent ici sont empoisonnés (sauf Poison et Acier).', {enter:(g,c) => g.poison(c)});
-loc('Sol Brûlant','🔥','Les Pokémon qui arrivent ici sont brûlés (sauf Feu).', {enter:(g,c) => g.burn(c)});
-loc('Champ de Spores','🍄','Les Pokémon qui arrivent ici s\'endorment : leur talent ne s\'active pas.', {enter:(g,c) => g.sleep(c)});
-loc('Sanctuaire Paisible','⛩️','Aucun Pokémon ne peut être mis K.O. ici.', {noKo:true});
-loc('Ruines Muettes','🗿','Les talents des Pokémon sont sans effet ici (sauf ceux au K.O.).', {mute:true});
-loc('Sentier Étroit','🪨','On ne peut plus jouer ici dès qu\'un camp a 2 Pokémon.', {cap:2});
-loc('Grande Plaine','🌾','5 Pokémon possibles par camp ici.', {cap:5});
-loc('Pic Verglacé','🏔️','Impossible de jouer ici au tour 6.', {canPlay:(g) => g.s.turn < 6});
-loc('Stade des Champions','🏟️','Les Pokémon de coût 5 ou 6 ont +3 PC ici.', {power:(g,c) => g.card(c).cost >= 5 ? 3 : 0});
-loc('Pension Pokémon','🥚','Les Pokémon de coût 1 ou 2 ont +3 PC ici.', {power:(g,c) => g.card(c).cost <= 2 ? 3 : 0});
-loc('Usine Pokéball','🏭','Fin de tour : le camp en tête ici pioche une carte.', {end:(g,i) => { const w = g.leader(i); if (w >= 0) g.draw(w, 1); }});
-loc('Centrale de Secours','🔋','Jouer ici donne +1 Énergie au prochain tour.', {enter:(g,c) => g.addEnergy(c.p, 1)});
-loc('Désert Cinglant','🏜️','Fin de tour : -1 PC au Pokémon le plus fort de chaque camp ici.',
-  {end:(g,i) => [0,1].forEach(p => g.boost(g.strongest(g.side(p, i)), -1))});
-loc('Source Chaude','♨️','Fin de tour : +1 PC à chaque Pokémon ici.', {end:(g,i) => g.here(i).forEach(c => g.boost(c, 1))});
-loc('Tour du Souvenir','🕯️','Chaque Pokémon gagne +2 PC ici par K.O. de la partie (max +6).', {power:(g) => Math.min(6, 2 * g.s.koCount)});
-loc('Tornade Errante','🌪️','La première carte de chaque camp jouée ici est soufflée ailleurs.',
+const loc = (name, emoji, color, text, hooks = {}) => L.push({name, emoji, color, text, ...hooks});
+// un lieu par type : chacun a sa propre règle, pas seulement un bonus
+const tloc = (type, name, emoji, text, hooks = {}) => loc(name, emoji, T[type][1], text, {type, ...hooks});
+const is = (g, c, ...types) => g.typesOf(c).some(t => types.includes(t));
+
+tloc(1, 'Salle de Jeux', '🎰', 'Métronome ! Un Pokémon joué ici gagne de -2 à +5 PC au hasard.',
+  {enter:(g,c) => g.boost(c, Math.floor(g.rand() * 8) - 2)});
+tloc(10, 'Volcan Braisier', '🌋', 'Éruption à la fin du tour 4 : les Feu gagnent +4, les autres brûlent.',
+  {weather:10, end:(g,i) => { if (g.s.turn === 4) g.here(i).forEach(c => is(g, c, 10) ? g.boost(c, 4) : g.burn(c)); }});
+tloc(11, 'Lagon des Marées', '🌊', 'Fin de tour : la marée emporte ailleurs le plus faible de chaque camp (sauf Eau).',
+  {weather:11, end:(g,i) => [0,1].forEach(p => g.push(g.weakest(g.side(p, i).filter(c => !is(g, c, 11)))))});
+tloc(12, 'Lianes Voraces', '🌿', 'Fin de tour : le plus fort perd 2 PC, le plus faible les absorbe.',
+  {end:(g,i) => { const all = g.here(i); if (all.length < 2) return; const hi = g.strongest(all), lo = g.weakest(all); if (hi !== lo) { g.boost(hi, -2); g.boost(lo, 2); } }});
+tloc(7, 'Essaim Grouillant', '🐝', '+1 PC par autre allié ici (+2 pour les Insecte).',
+  {power:(g,c) => (g.side(c.p, c.lane).length - 1) * (is(g, c, 7) ? 2 : 1)});
+tloc(13, 'Barrage Voltaïque', '⚡', 'Le premier Pokémon de chaque camp joué ici donne +2 Énergie au prochain tour.',
+  {enter:(g,c,i) => { const k = 'volt' + c.p; if (!g.s.lanes[i].fl[k]) { g.s.lanes[i].fl[k] = 1; g.addEnergy(c.p, 2); } }});
+tloc(2, 'Ring du Dojo', '🥊', 'En arrivant : duel avec le plus fort adversaire. Le perdant perd 3 PC.',
+  {enter:(g,c) => { const f = g.strongest(g.foesHere(c)); if (f) g.boost(g.power(c) >= g.power(f) ? f : c, -3); }});
+tloc(15, 'Blizzard Éternel', '❄️', 'Fin de tour : -1 PC à chacun. Les Glace gagnent +2 à la place.',
+  {weather:15, end:(g,i) => g.here(i).forEach(c => g.boost(c, is(g, c, 15) ? 2 : -1))});
+tloc(8, 'Manoir Hanté', '👻', 'Fin du tour 5 : dans chaque camp, le plus faible cède 3 PC au plus fort.',
+  {end:(g,i) => { if (g.s.turn !== 5) return; [0,1].forEach(p => { const list = g.side(p, i); if (list.length < 2) return;
+    const lo = g.weakest(list), hi = g.strongest(list); if (lo !== hi) { g.boost(lo, -3); g.boost(hi, 3); } }); }});
+tloc(17, 'Ruelle des Voleurs', '🌑', 'Fin de tour : le camp en retard vole 2 PC au plus fort adverse.',
+  {end:(g,i) => { const w = g.leader(i); if (w < 0) return; const mine = g.strongest(g.side(1 - w, i)), prey = g.strongest(g.side(w, i)); if (mine && prey) { g.boost(prey, -2); g.boost(mine, 2); } }});
+tloc(16, 'Nid des Dragons', '🐉', 'Seuls les coûts 3 et plus entrent. Les Dragon ont +4 PC.',
+  {canPlay:(g,c) => !c || g.card(c).cost >= 3, power:(g,c) => is(g, c, 16) ? 4 : 0});
+tloc(18, 'Jardin des Lutins', '🧚', 'Magie féerique : les Pokémon de coût 1 ou 2 ont leurs PC doublés.',
+  {power:(g,c) => g.card(c).cost <= 2 ? Math.max(0, g.card(c).power + c.mod) : 0});
+tloc(14, 'Salle des Miroirs', '🔮', 'En arrivant : gagne la moitié de l\'écart avec le plus fort adversaire.',
+  {enter:(g,c) => { const f = g.strongest(g.foesHere(c)); if (f) g.boost(c, Math.max(0, Math.ceil((g.power(f) - g.power(c)) / 2))); }});
+tloc(5, 'Faille Sismique', '🌍', 'Séisme à la fin du tour 5 : -4 PC à tous, sauf Vol et Sol.',
+  {end:(g,i) => { if (g.s.turn === 5) g.here(i).forEach(c => { if (!is(g, c, 3, 5)) g.boost(c, -4); }); }});
+tloc(9, 'Forge d\'Acier', '⚙️', 'Force brute : aucun talent ici, mais chacun a +4 PC.', {mute:true, power:() => 4});
+tloc(6, 'Éboulis', '🪨', 'Le 2e Pokémon d\'un camp provoque un éboulement : -3 PC au plus faible adverse.',
+  {enter:(g,c,i) => { if (g.side(c.p, i).length === 2) g.boost(g.weakest(g.foesHere(c)), -3); }});
+tloc(3, 'Courants du Ciel', '🪶', 'Fin de tour : les Vol s\'envolent vers un autre lieu avec +2 PC.',
+  {end:(g,i) => g.here(i).filter(c => is(g, c, 3)).forEach(c => { if (g.push(c)) g.boost(c, 2); })});
+tloc(4, 'Marais Toxique', '☠️', 'Fin de tour : tout le monde est empoisonné. Les Poison gagnent +1 PC.',
+  {end:(g,i) => g.here(i).forEach(c => is(g, c, 4) ? g.boost(c, 1) : g.poison(c))});
+
+loc('Monde à l\'Envers', '🙃', '#7b5cc4', 'Si les deux camps sont présents, le total le plus BAS gagne ce lieu.', {reverse:true});
+loc('Centre de Soins', '🏥', '#ff7b93', 'Un Pokémon qui arrive ici est soigné et gagne +1 PC.', {enter:(g,c) => { g.cure(c); g.boost(c, 1); }});
+loc('Champ de Spores', '🍄', '#b5548f', 'Les Pokémon qui arrivent s\'endorment : leur talent ne s\'active pas.', {enter:(g,c) => g.sleep(c)});
+loc('Sanctuaire Paisible', '⛩️', '#d9483b', 'Les attaques sont sans effet et personne n\'est mis K.O. ici.', {noKo:true});
+loc('Sentier Étroit', '🚧', '#8d7358', 'Seulement 2 Pokémon par camp ici.', {cap:2});
+loc('Grande Plaine', '🌾', '#c9a227', '5 Pokémon possibles par camp ici.', {cap:5});
+loc('Pic Verglacé', '🏔️', '#5aa9d6', 'Impossible de jouer ici au tour 6.', {canPlay:(g) => g.s.turn < 6});
+loc('Stade des Champions', '🏟️', '#3d6fd6', 'Les Pokémon de coût 5 ou 6 ont +3 PC ici.', {power:(g,c) => g.card(c).cost >= 5 ? 3 : 0});
+loc('Usine Pokéball', '🏭', '#c2465a', 'Fin de tour : le camp en tête ici pioche une carte.', {end:(g,i) => { const w = g.leader(i); if (w >= 0) g.draw(w, 1); }});
+loc('Source Chaude', '♨️', '#d9777a', 'Fin de tour : +1 PC à chaque Pokémon ici.', {end:(g,i) => g.here(i).forEach(c => g.boost(c, 1))});
+loc('Tour du Souvenir', '🕯️', '#6a5a8c', '+1 PC par Pokémon affaibli en jeu (max +6).', {power:(g) => Math.min(6, g.weakened())});
+loc('Tornade Errante', '🌪️', '#5f9ea8', 'La première carte de chaque camp jouée ici est soufflée ailleurs.',
   {enter:(g,c,i) => { const k = 'blown' + c.p; if (!g.s.lanes[i].fl[k]) { g.s.lanes[i].fl[k] = 1; g.push(c); } }});
-loc('Bourg Tranquille','🏡','Aucun effet. Que le meilleur gagne.');
+loc('Bourg Tranquille', '🏡', '#6ea84f', 'Aucun effet. Que le meilleur gagne.');
 
 // ---- Construction des cartes ----
 const CURVE = [0,2.5,4.5,6.5,9,11.5,14.5];  // PC d'une carte dont le talent ne vaudrait rien
