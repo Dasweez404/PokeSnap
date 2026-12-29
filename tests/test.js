@@ -13,6 +13,19 @@ for (const c of Object.values(CARDS)) {
 }
 for (let i = 0; i < 200; i++) assert.strictEqual(new Set(Bot.buildDeck(rnd)).size, DECK);
 
+// chaque Pokémon a son effet à lui : mêmes déclencheurs, actions, cibles et conditions = doublon, quels que soient les chiffres
+{
+  const names = new Map(), effects = new Map();
+  const talent = id => SPECS.match(new RegExp('^' + id + '\\|([^|]*)\\|', 'm'))[1];
+  for (const c of Object.values(CARDS)) {
+    const key = PT.A[c.id].list.map(q => [q.when, q.verb, q.per, q.target, q.cond].join(' ')).sort().join(';');
+    for (const [seen, k, what] of [[effects, key, 'même effet'], [names, talent(c.id), 'même nom de talent']]) {
+      assert(!seen.has(k), `${what} : ${seen.get(k)} et ${c.name}`);
+      seen.set(k, c.name);
+    }
+  }
+}
+
 // chaque dresseur : ses Pokémon existent et se retrouvent dans son deck de 12
 require('../js/trainers.js');
 for (const t of Object.values(Trainers.LIST)) {

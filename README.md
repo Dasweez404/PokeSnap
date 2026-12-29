@@ -40,6 +40,7 @@ Sont incluses les espèces sans évolution suivante (chaque branche compte) ains
 
 - **Coût** : selon le total des stats de base (1 à 6).
 - **Effet** : un par Pokémon dans `js/specs.js`, écrit pour ce jeu à partir de ses types et de son comportement. Le texte affiché est généré depuis la même ligne que l'effet.
+  Deux Pokémon n'ont jamais le même effet, même avec des chiffres différents, ni le même nom de talent (les tests le vérifient).
 - **PC** : une valeur de départ selon le coût et la force de l'effet, puis une correction mesurée par simulation (`js/balance.js`).
 - **Formes** : Froussardine, Exagide, Darumacho, Morpeko, Mimiqui, Palafin, Zygarde… changent selon une condition.
 - **Méga-Évolution** : une par partie.
