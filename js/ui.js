@@ -25,13 +25,14 @@ let menu;
 // ---------- cartes ----------
 const ICONS = {1:'⭐',2:'🥊',3:'🪶',4:'🧪',5:'⛰️',6:'🪨',7:'🐛',8:'👻',9:'⚙️',10:'🔥',11:'💧',12:'🌿',13:'⚡',14:'🔮',15:'❄️',16:'🐉',17:'🌑',18:'✨'};
 const typeTags = id => CARDS[id].types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${ICONS[t]} ${TYPES[t][0]}</span>`).join('');
+const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'Énergie', stack:'Cumul', time:'Événement', rule:'Règle'};
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   const trend = pow > d.power ? 'up' : pow < d.power ? 'down' : '';
   return `<button class="card ${o.cls || ''}" ${o.attr || ''} style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
     <u></u><div class="pic"><img src="${ART(pid)}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend}">${pow}</b>
-    <i></i><em>${d.types.map(t => ICONS[t]).join('')}</em><span>${esc(o.name || d.name)}</span></button>`;
+    <i></i><span>${esc(o.name || d.name)}</span></button>`;
 }
 const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 
@@ -88,7 +89,7 @@ function skeleton() {
         <span class="info" id="info${i}"></span><span class="score" id="myscore${i}">0</span></button>
       <div class="cards mine" id="bot${i}" data-lane="${i}"></div></div>`).join('')}</div>
     <div class="me"><div class="hand" id="hand"></div><div class="hint" id="hint"></div>
-      <div class="actions"><button class="partner" data-peek="${menu.profile().partner}" aria-label="Votre partenaire"><img src="${ART(menu.profile().partner)}" alt=""></button><div class="energy" id="energy"></div>
+      <div class="actions"><div class="energy" id="energy"></div>
         <button class="btn gold" data-go="mega" id="megabtn"></button><button class="btn primary" data-go="end" id="endbtn"></button></div></div></div>`;
 }
 function cardNode(c) {
@@ -172,10 +173,10 @@ function draw(g, ev = {}) {
   }
   for (let i = 0; i < 3; i++) {
     $('#top' + i).classList.toggle('five', g.cap(i) > 4); $('#bot' + i).classList.toggle('five', g.cap(i) > 4);
-    for (const p of [0,1]) for (const n of lanes[i][p]) if (n.dataset.zone !== 'staged' || p) n.dataset.zone = p ? 'foe' : 'board';
+    for (const p of [0,1]) for (const n of lanes[i][p]) n.dataset.zone = p ? 'foe' : !s.over && staged.some(m => m.u === +n.dataset.u) && g.s.players[0].hand.some(c => c.u === +n.dataset.u) ? 'staged' : 'board';
     place($('#top' + i), lanes[i][1]); place($('#bot' + i), lanes[i][0]);
     const l = hiddenLane === i ? null : g.loc(i), box = $('#place' + i), me = g.total(0, i), them = g.total(1, i);
-    $('#info' + i).innerHTML = l ? `<em>${l.emoji}</em><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>`
+    $('#info' + i).innerHTML = l ? `<i class="kind">${KIND[l.kind]}</i><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>${l.track ? `<span class="tracks"><b class="foe">${l.track(g, i, 1)}</b><b class="mine">${l.track(g, i, 0)}</b></span>` : ''}`
       : `<em>❔</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
     box.classList.toggle('hidden', !l);
     box.style.setProperty('--loc', l ? l.color : '#b9ad97');
@@ -188,17 +189,17 @@ function draw(g, ev = {}) {
   place($('#hand'), hand);
 
   const foe = s.players[1];
-  $('#foeinfo').textContent = foe.mega ? '🧬 utilisée' : '🧬 prête';
+  $('#foeinfo').textContent = foe.mega ? 'Méga utilisée' : 'Méga prête';
   $('#foehand').innerHTML = '<u></u>'.repeat(foe.hand.length);
   setText('#turn', `Tour ${s.turn}/${PT.TURNS}`);
   $('#speed').textContent = FX.speed > 1 ? '⏩' : '▶️';
   $('#mute2').textContent = FX.muted ? '🔇' : '🔊';
   const left = planning ? energyLeft() : s.players[0].energy;
-  $('#energy').innerHTML = `<b>⚡${left}</b>` + '<u></u>'.repeat(Math.min(10, Math.max(0, left)));
+  $('#energy').innerHTML = `<b><s class="bolt"></s>${left}</b>` + '<u></u>'.repeat(Math.min(10, Math.max(0, left)));
   $('#hint').textContent = !planning || s.over ? '' : megaMode ? 'Touchez le Pokémon à méga-évoluer.' : selected ? 'Touchez une case allumée. Touchez encore la carte pour ses détails.' : 'Glissez une carte dans votre moitié d\'un lieu.';
   const me = s.players[0], mb = $('#megabtn'), eb = $('#endbtn');
   const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => CARDS[c.id].megas.length);
-  mb.textContent = me.mega ? '🧬 Utilisée' : megaPick ? '🧬 Annuler' : '🧬 Méga';
+  mb.textContent = me.mega ? 'Méga utilisée' : megaPick ? 'Annuler' : 'Méga';
   mb.disabled = !planning || !canMega || s.over;
   mb.classList.toggle('on', megaMode); mb.classList.toggle('pulse', planning && canMega && !megaPick && !s.over);
   eb.textContent = s.over ? 'Rejouer' : busy ? '…' : 'Fin de tour';
@@ -365,7 +366,7 @@ async function showLane(g, i, ev) {
   await play([['scale(1) rotate(-2deg)'], ['scale(1.1) rotateY(90deg)']], 230, 'ease-in');
   if (token !== run) return big.remove();
   big.className = 'bigplace front';
-  big.innerHTML = `<em>${l.emoji}</em><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>`;
+  big.innerHTML = `<i>${l.region}</i><strong>${esc(l.name)}</strong><b>${PT.KINDS[l.kind][1]}</b><small>${esc(l.text)}</small>`;
   await play([['scale(1.1) rotateY(-90deg)'], ['scale(1) rotate(1.5deg)']], 270, 'ease-out');
   if (token !== run) return big.remove();
   FX.sound('reveal'); FX.burst(innerWidth / 2, innerHeight / 2, [l.color, '#ffd84d', '#fff'], 36, {power:320});
@@ -435,7 +436,8 @@ async function step(ev, g, prev) {
     const hit = g.board(0).concat(g.board(1)).filter(c => { const b = before.get(c.u); return !b || b[0] !== g.power(c) || b[1] !== c.lane || b[2] !== JSON.stringify(c.st); });
     const gone = [...before.keys()].filter(u => !g.board(0).concat(g.board(1)).some(c => c.u === u));
     const drewOrGained = [0,1].some(p => prev.s.players[p].hand.length !== g.s.players[p].hand.length || prev.s.players[p].next !== g.s.players[p].next);
-    if (!hit.length && !gone.length && !drewOrGained) return;
+    if (ev.goal !== undefined) { const at = FX.center($('#place' + ev.lane)); FX.float(at.x, at.y + (ev.goal ? -50 : 50), '🎯 Objectif !', 'good'); FX.burst(at.x, at.y, '#ffd84d', 30); FX.sound('win'); }
+    if (!hit.length && !gone.length && !drewOrGained && ev.goal === undefined) return;
     const src = ev.type === 'ability' ? nodes.get(ev.u) : $('#place' + ev.lane);
     if (ev.type === 'loc' && hit.length && src) { const at = FX.center(src); FX.float(at.x, at.y - 40, g.loc(ev.lane).name, 'name'); }
     if (src?.isConnected) {
@@ -454,7 +456,7 @@ async function step(ev, g, prev) {
     draw(g, ev);
     for (const p of [0,1]) {
       const a = prev.s.players[p], b = g.s.players[p], at = FX.center($(p ? '#foehand' : '#energy'));
-      if (b.next > a.next) FX.float(at.x + (p ? 30 : 0), at.y, `+${b.next - a.next} ⚡ au prochain tour`, 'name');
+      if (b.next > a.next) FX.float(at.x + (p ? 30 : 0), at.y, `+${b.next - a.next} Énergie au prochain tour`, 'name');
       if (b.hand.length > a.hand.length) FX.float(at.x + 40, at.y + (p ? 16 : -34), `+${b.hand.length - a.hand.length} carte`, 'good');
     }
     const lost = p => gone.some(u => prev.board(p).some(c => c.u === u));
@@ -502,7 +504,7 @@ async function result() {
   if (token !== run) return;
   const mood = w === 1 ? 'happy' : w === 0 ? 'wow' : 'idle', kind = w === 1 ? 'win' : w === 0 ? 'lose' : 'draw';
   talk(kind, mood, true);
-  const rows = [0,1,2].map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${g.loc(i).emoji} ${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
+  const rows = [0,1,2].map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
   sheet(`<div class="versus">${Trainers.svg(level, mood)}<q>${esc($('#bubble').textContent)}</q></div><img class="me-sticker" src="${ART(menu.profile().partner)}" alt=""><h2>${w === 0 ? '🏆 Victoire !' : w === 1 ? '💀 Défaite' : '🤝 Égalité'}</h2>${rows}
     <div class="row"><button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-close>Voir le plateau</button><button class="btn" data-go="home">Accueil</button></div>`, 'end');
   if (w === 0) { FX.sound('win'); FX.confetti(); } else if (w === 1) FX.sound('lose');
@@ -533,18 +535,18 @@ function chooseMega(u) {
   draw(game);
   sheet(`<h3>Quelle Méga-Évolution ?</h3><div class="row">${megas.map((m, i) => `<button class="btn gold" data-mega="${u}:${i}">${esc(m.name)}</button>`).join('')}</div>`);
 }
-function inspect(u) {
+function inspect(u, buttons) {
   const g = view, c = g.board(0).concat(g.board(1), g.s.players[0].hand).find(x => x.u === u);
   if (!c) return;
   const f = c.lane >= 0 ? g.formOf(c) : null;
   details(c.id, {card:{power:c.lane >= 0 ? g.power(c) : CARDS[c.id].power + c.mod, pid:c.mega?.pid || f?.pid, name:c.mega?.name},
-    extra:f ? `<p>✨ Forme active : <b>${esc(f.name)}</b></p>` : ''});
+    buttons, extra:f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : ''});
 }
 function tapCard(n) {
   const u = +n.dataset.u, zone = n.dataset.zone;
   if (busy || game.s.over) return inspect(u);
   if (megaMode && (zone === 'staged' || zone === 'board')) return chooseMega(u);
-  if (zone === 'staged') return unstage(u);
+  if (zone === 'staged') return inspect(u, `<button class="btn primary" data-unstage="${u}">Reprendre en main</button>`);
   if (zone !== 'hand') return inspect(u);
   if (megaMode) return refuse('Posez d\'abord la carte, puis méga-évoluez-la.', n);
   if (selected === u) return inspect(u);
@@ -562,7 +564,7 @@ function showPeek(target) {
   if (target.matches('.place')) {
     const l = view && hiddenLane !== +target.dataset.lane && view.loc(+target.dataset.lane);
     if (!l) return;
-    html = `<div class="peektext"><h3>${l.emoji} ${esc(l.name)}</h3><p>${esc(l.text)}</p></div>`;
+    html = `<div class="peektext"><h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p></div>`;
   } else {
     const u = +target.dataset.u, c = u && game && view.board(0).concat(view.board(1), view.s.players[0].hand).find(x => x.u === u);
     const id = c ? c.id : +(target.dataset.id || target.dataset.rm || target.dataset.peek);
@@ -674,6 +676,7 @@ document.addEventListener('click', e => {
   if (d.go === 'taunt') return talk('intro', 'happy');
   if (d.go === 'speed') { FX.speed = FX.speed > 1 ? 1 : 2.2; store.set('speed', FX.speed); t.textContent = FX.speed > 1 ? '⏩' : '▶️'; return toast(FX.speed > 1 ? 'Animations rapides' : 'Animations normales'); }
   if (d.mega) { const [u, i] = d.mega.split(':').map(Number); megaPick = {u, i}; closeModal(); FX.sound('up'); return draw(game); }
+  if (d.unstage) { closeModal(); return unstage(+d.unstage); }
   if (d.u) return tapCard(t);
   if (d.peek) return details(+d.peek);
   if (busy) return;
@@ -683,7 +686,7 @@ document.addEventListener('click', e => {
   if (d.lane !== undefined) {
     if (selected) return refuse('Posez la carte dans votre moitié, sous le lieu.', $('#bot' + d.lane));
     const l = view.loc(+d.lane);
-    if (l) sheet(`<h3>${l.emoji} ${esc(l.name)}</h3><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
+    if (l) sheet(`<h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
   }
 });
 document.addEventListener('input', e => menu.input(e));

@@ -164,6 +164,21 @@ class Game {
     return this.side(p, i).length + pending < this.cap(i) && (!l?.canPlay || l.canPlay(this, c));
   }
 
+  // Objectifs de lieu : chaque camp peut remplir chacun une seule fois.
+  checkGoals() {
+    for (let i = 0; i < 3; i++) {
+      const goal = this.loc(i)?.goal, fl = this.s.lanes[i].fl;
+      if (!goal) continue;
+      for (const p of [0,1]) {
+        if (fl['goal' + p] || goal.progress(this, p, i) < goal.need) continue;
+        fl['goal' + p] = 1;
+        this.say(`🎯 ${p ? '🔴' : '🔵'} Objectif rempli : ${this.loc(i).name} !`);
+        goal.reward(this, p, i);
+        this.emit('loc', {lane:i, goal:p});
+      }
+    }
+  }
+
   // ---- déroulement ----
   startTurn() {
     const s = this.s;
@@ -174,6 +189,7 @@ class Game {
       const l = LOCS[lane.loc];
       this.say(`${l.emoji} Lieu révélé : ${l.name}.`);
       this.emit('reveal', {lane:s.turn - 1});
+      if (l.reveal) { l.reveal(this, s.turn - 1); this.emit('loc', {lane:s.turn - 1}); }
     }
     s.players.forEach((pl, p) => { pl.energy = s.turn + pl.next; pl.next = 0; this.draw(p, 1); });
     this.emit('turn', {turn:s.turn});
@@ -213,6 +229,7 @@ class Game {
     if (l?.enter) { l.enter(this, c, i); this.emit('loc', {lane:i}); }
     const ab = this.ability(c);
     if (ab.arrive && c.lane >= 0 && !this.muted(c)) { const from = c.lane; ab.arrive(this, c); this.emit('ability', {u:c.u, lane:from}); }
+    this.checkGoals();
     return true;
   }
   endTurn(plans, order = this.order()) {
@@ -231,6 +248,7 @@ class Game {
       if (c.st.poison) this.boost(c, -1);
       if (c.st.sleep && !--c.st.sleep) delete c.st.sleep;
     }
+    this.checkGoals();
     this.emit('tick');
     if (this.s.sim) return;              // simulation du bot : ni pioche, ni lieu révélé, ni verdict
     if (this.s.turn >= TURNS) this.finish(); else this.startTurn();

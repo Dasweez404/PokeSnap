@@ -412,8 +412,7 @@ body:not(.ingame) #toast{bottom:104px}
 .home h2{font-family:var(--font);background:none;clip-path:none;rotate:0deg;padding:0;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--mute);font-weight:800}
 /* illustrations détourées comme des autocollants, liseré de type en bas */
 .card .pic img{filter:drop-shadow(1.6cqw 0 0 #fff) drop-shadow(-1.6cqw 0 0 #fff) drop-shadow(0 1.6cqw 0 #fff) drop-shadow(0 -1.6cqw 0 #fff) drop-shadow(calc(var(--px) * -5cqw + 1cqw) calc(var(--py) * -4cqw + 4cqw) 3cqw #0006)!important}
-.card,.board .card,.hand .card{box-shadow:inset 0 -4cqw 0 var(--h2),0 3px 0 #1b1d2555,0 6px 12px #0003}
-.card span{bottom:5cqw}.card em{bottom:18cqw}
+.card,.board .card,.hand .card{box-shadow:0 3px 0 #1b1d2555,0 6px 12px #0003}
 /* la fiche : un tiroir à bandeau rouge */
 #modal:has(.drawer){align-items:flex-end;padding:0}
 .sheet.drawer{width:min(430px,100%);max-height:94dvh;overflow:auto;padding:0;border:var(--ol) solid var(--ink2);border-bottom:0;border-radius:26px 26px 0 0;outline:0}
@@ -444,6 +443,30 @@ body:not(.ingame) #toast{bottom:104px}
 .btn:active{transform:translateY(3px);box-shadow:none}
 .decktabs button{border-radius:999px;border:2px solid var(--ink2);font-weight:700}
 .decktabs button.on{background:var(--red);color:#fff}
+
+/* plus de liseré blanc autour des Pokémon */
+.card .pic img{filter:drop-shadow(calc(var(--px) * -5cqw + 1cqw) calc(var(--py) * -4cqw + 4cqw) 3cqw #0007)!important}
+.stage .pic img{filter:drop-shadow(calc(var(--px) * -10px + 4px) calc(var(--py) * -10px + 12px) 8px #0007)}
+.me-sticker,.partner img{filter:drop-shadow(0 4px 4px #0005)}
+/* lieux : compteurs des objectifs et des cumuls */
+.info small{-webkit-line-clamp:4}
+.tracks{display:flex;justify-content:center;gap:4px;margin-top:1px}
+.tracks b{font-size:9.5px;border-radius:99px;padding:0 6px;background:var(--red);color:#fff;line-height:1.4}
+.tracks b.mine{background:#1578d6}
+.bigplace{height:310px}
+.bigplace i{font-style:normal;font-size:12px;font-weight:800;letter-spacing:3px;text-transform:uppercase;opacity:.75}
+.bigplace b{font-size:12px;border-radius:99px;padding:3px 12px;background:var(--ink2);color:#fff}
+
+/* cartouche du nom : net, lisible, séparé de l'illustration */
+.card span{left:0;right:0;bottom:0;height:19%;display:block;padding:0 3cqw;line-height:2.1;font-size:12cqw;background:var(--card);color:var(--ink);border-top:2px solid var(--h1);border-radius:0 0 9px 9px}
+.card .pic,.sheet .card .pic,.peek .card .pic,.card.showcase .pic{inset:8% 0 19%}
+.card .pic img,.hand .card .pic img,.cards .card .pic img,.card .pic s{inset:-2% -2% 0;width:104%;height:102%}
+.card i{bottom:21%}
+.card.facedown span{display:none}
+/* lieux : catégorie en petites capitales, sans pictogramme */
+.info .kind{display:block;font-style:normal;font-size:8px;font-weight:800;letter-spacing:1px;text-transform:uppercase;opacity:.6;margin-bottom:2px}
+.info strong{line-height:1.15;margin-bottom:2px}
+.bolt{display:inline-block;width:.62em;height:.95em;margin-right:5px;vertical-align:-.08em;background:var(--gold);clip-path:polygon(62% 0,8% 58%,44% 58%,32% 100%,94% 38%,56% 38%);text-decoration:none}
 
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
 

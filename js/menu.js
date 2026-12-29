@@ -60,6 +60,7 @@ PT.Menu = ui => {
     sheet(`<h3>Règles</h3>
     <p>6 tours, 3 lieux (révélés aux tours 1 à 3). Au tour N vous avez N Énergie et vous piochez 1 carte.</p>
     <p>Faites glisser une carte sous un lieu, dans votre moitié. Maintenez le doigt sur une carte ou un lieu pour lire son effet.</p>
+    <p>Les lieux viennent de toutes les régions. Chacun indique sa catégorie : révélation, continu, objectif, énergie, cumul, événement ou règle. Maintenez le doigt dessus pour le détail.</p>
     <p>Les attaques retirent des PC ; un Pokémon n'est K.O. que s'il tombe à 0. « Riposte » se déclenche la première fois qu'il perd des PC.</p>
     <p>Les deux camps jouent en même temps ; le camp en tête révèle en premier. Après le tour 6, gagnez 2 lieux sur 3. En cas d'égalité, le total de PC départage.</p>
     <p><b>Méga-Évolution :</b> une par partie, sur un de vos Pokémon.</p>
