@@ -1,16 +1,21 @@
 (() => {
 'use strict';
-const {CARDS, TYPES, A, Game, Bot, textOf} = PT;
+const {CARDS, TYPES, A, Game, Bot, textOf, icon} = PT;
 const $ = s => document.querySelector(s);
 const ART = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('pt_' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('pt_' + k, JSON.stringify(v)); } catch { /* stockage indisponible */ } },
+  del(k) { try { localStorage.removeItem('pt_' + k); } catch { /* stockage indisponible */ } },
 };
 const app = $('#app'), modal = $('#modal');
 const SPRING = 'cubic-bezier(.22,1.3,.36,1)';
-let level = store.get('level', 'expert');
+// adversaire : celui qu'on a choisi à l'accueil (ou « random »), et celui de la partie en cours
+const chosen = () => store.get('foe', Trainers.DEFAULT);
+let foe = Trainers.get(chosen());
+const botLevel = () => { const d = store.get('diff', 'auto'); return d === 'auto' ? foe.level : d; };
+const face = (t, mood) => Trainers.face(t, ART, mood);
 // partie en cours
 let game = null, view = null, staged = [], megaPick = null, selected = null, megaMode = false, busy = false, run = 0;
 let nodes = new Map();              // u -> élément de carte, conservé d'un état à l'autre
@@ -43,13 +48,21 @@ const STATUS = {
 const badges = st => Object.keys(STATUS).filter(k => st[k]).map(k => `<u class="st ${k}" title="${STATUS[k][0]}"></u>`).join('');
 const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 
+let closing = null;                        // fiche en train de se refermer
 function sheet(html, cls = '') {
+  closing?.cancel(); closing = null; modal.style.pointerEvents = '';
   modal.innerHTML = `<div class="sheet ${cls}">${html}</div>`;
   modal.hidden = false;
   modal.animate([{opacity:0}, {opacity:1}], {duration:FX.ms(180)});
   modal.firstChild.animate([{transform:'translateY(60px) scale(.85)', opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(360), easing:SPRING});
 }
-const closeModal = () => { modal.hidden = true; };
+function closeModal() {
+  if (modal.hidden || closing) return;
+  const fade = closing = modal.animate([{opacity:1}, {opacity:0}], {duration:FX.ms(170), easing:'ease-in', fill:'forwards'});
+  modal.style.pointerEvents = 'none';
+  modal.firstChild?.animate([{transform:'none'}, {transform:'translateY(45px) scale(.94)'}], {duration:FX.ms(170), easing:'ease-in', fill:'forwards'});
+  fade.onfinish = () => { if (closing !== fade) return; modal.hidden = true; fade.cancel(); closing = null; modal.style.pointerEvents = ''; };
+}
 // chaque talent : son déclencheur en pastille, quand il part, puis son effet
 const statusLines = c => c ? Object.keys(STATUS).filter(k => c.st[k]).map(k => `<p class="stline"><u class="st ${k}"></u><b>${STATUS[k][0]}</b> : ${STATUS[k][2]}</p>`).join('') : '';
 const talentLines = id => textOf(id).map(l => `<p class="talent"><b class="kw ${l.key}">${l.when}</b>${l.hint ? `<em>${l.hint}</em>` : ''} ${esc(l.text)}</p>`);
@@ -62,7 +75,7 @@ function details(id, opts = {}) {
   if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, retire les statuts et immunise contre eux.</p>`);
   const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
   const [prev, next] = opts.nav || [];
-  sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">✕</button></div>
+  sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
     <div class="dbody"><div class="stage card-art ${d.legend ? 'legend' : ''}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
         <div class="pic"><img src="${ART(pid)}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
         <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, d.power)}" title="PC">${pow}</b></div>
@@ -71,13 +84,34 @@ function details(id, opts = {}) {
 }
 
 // ---------- écrans ----------
+// Volet coloré qui découvre le nouvel écran (entrée et sortie de partie).
+function wipe() {
+  if (FX.calm) return;
+  const n = el('<div class="wipe"><i></i><i></i></div>');
+  document.body.append(n);
+  n.firstChild.animate([{transform:'skewX(-14deg) translateX(0)'}, {transform:'skewX(-14deg) translateX(-130%)'}], {duration:FX.ms(520), easing:'cubic-bezier(.7,0,.3,1)', fill:'forwards'});
+  n.lastChild.animate([{transform:'skewX(-14deg) translateX(0)'}, {transform:'skewX(-14deg) translateX(130%)'}], {duration:FX.ms(520), easing:'cubic-bezier(.7,0,.3,1)', fill:'forwards'})
+    .finished.catch(() => {}).then(() => n.remove());
+}
+const overlays = () => document.querySelectorAll('.bigplace, .showcase, .cutin, .vs, .ghost-card').forEach(n => n.remove());
 function screen(html) {
-  run++; game = null; hidePeek();
-  document.querySelectorAll('.bigplace, .showcase, .cutin').forEach(n => n.remove());
+  const leaving = !!game;
+  if (game?.s.over) store.del('save');     // partie finie et quittée : plus rien à reprendre
+  run++; game = null; hidePeek(); overlays();
   document.body.classList.remove('ingame');
   app.innerHTML = html;
   scrollTo(0, 0);
+  if (leaving) wipe();
   app.animate([{opacity:0, transform:'translateY(18px)'}, {opacity:1, transform:'none'}], {duration:FX.ms(320), easing:'ease-out'});
+}
+
+// ---------- sauvegarde : rien ne se perd quand on recharge la page ----------
+const persist = (more = {}) => game && store.set('save', {v:1, foe:foe.id, state:game.s, staged, megaPick, ...more});
+function saved() {
+  const sv = store.get('save', null), st = sv?.state;
+  const sound = sv?.v === 1 && st?.lanes?.length === 3 && st.players?.length === 2 &&
+    [...st.players.flatMap(p => [p.deck, p.hand, p.det, p.disc]), ...st.lanes.flatMap(l => l.cards)].every(a => Array.isArray(a) && a.every(c => CARDS[c.id]));
+  return sound ? sv : null;
 }
 
 // ---------- plateau ----------
@@ -88,17 +122,31 @@ const canDrop = (c, i) => game.cost(c) <= energyLeft() && game.canPlay(0, c, i, 
 
 function skeleton() {
   app.innerHTML = `<div class="table">
-    <div class="foe"><button class="ghost2" data-go="home" aria-label="Quitter la partie">‹</button><button class="avatar" id="avatar" data-go="taunt" aria-label="Adversaire"></button><div class="who"><b>${Trainers.LIST[level].name}</b><span id="foeinfo"></span></div><div class="foehand" id="foehand"></div>
-      <span class="turn" id="turn"></span><button class="ghost2" data-go="speed" id="speed"></button><button class="ghost2" data-go="mute" id="mute2"></button></div>
+    <div class="foe"><button class="ib" data-go="pause" aria-label="Pause et options">${icon('pause')}</button>
+      <button class="avatar" id="avatar" data-go="taunt" aria-label="${foe.name}"></button>
+      <div class="who"><b>${foe.name}</b><div class="foehand" id="foehand"></div><span id="foeinfo"></span></div>
+      <div class="clock"><span class="turn" id="turn"></span><span class="pips" id="pips">${'<i></i>'.repeat(PT.TURNS)}</span></div>
+      <button class="ib" data-go="speed" id="speed" aria-label="Vitesse des animations"></button></div>
     <div class="bubble" id="bubble"></div>
     <div class="board">${[0,1,2].map(i => `<div class="lane">
       <div class="cards top" id="top${i}"></div>
       <button class="place hidden" data-lane="${i}" id="place${i}"><span class="score" id="foescore${i}">0</span>
-        <span class="info" id="info${i}"></span><span class="score" id="myscore${i}">0</span></button>
+        <span class="info" id="info${i}"></span><span class="score" id="myscore${i}">0</span><span class="plus" id="plus${i}"></span></button>
       <div class="cards mine" id="bot${i}" data-lane="${i}"></div></div>`).join('')}</div>
-    <div class="me"><div class="hand" id="hand"></div><div class="hint" id="hint"></div>
-      <div class="actions"><div class="energy" id="energy"></div>
+    <div class="me"><div class="hand" id="hand"></div>
+      <div class="hintrow"><span class="lanesmeter" id="meter" title="Lieux : qui mène"></span><span class="hint" id="hint"></span>
+        <button class="journal" data-go="log">${icon('log')}<span id="deckcount"></span></button></div>
+      <div class="actions"><div class="energy" id="energy"><b><s class="bolt"></s><span></span></b><span class="orbs"></span></div>
+        <button class="ib" data-go="undo" id="undo" aria-label="Reprendre les cartes posées">${icon('undo')}</button>
         <button class="btn gold" data-go="mega" id="megabtn"></button><button class="btn primary" data-go="end" id="endbtn"></button></div></div></div>`;
+}
+// orbes d'énergie : pleines = disponibles, creuses = engagées par les cartes posées
+function energy(total, left) {
+  $('#energy b span').textContent = left;
+  const orbs = $('#energy .orbs'), n = Math.min(10, Math.max(total, left, 0));
+  while (orbs.children.length < n) orbs.append(document.createElement('u'));
+  while (orbs.children.length > n) orbs.lastChild.remove();
+  [...orbs.children].forEach((u, i) => u.classList.toggle('on', i < left));
 }
 function cardNode(c) {
   let n = nodes.get(c.u);
@@ -140,10 +188,17 @@ function setText(id, value, bump = true) {
 
 // Tout changement de score d'un lieu se voit : chiffre qui saute, écart flottant, étincelles.
 function score(id, value, p) {
-  const e = $(id), before = +e.textContent;
+  const e = $(id), before = e._ ?? +e.textContent;
   if (before === value) return;
-  e.textContent = value;
-  const d = value - before, at = FX.center(e);
+  e._ = value;
+  const d = value - before, at = FX.center(e), t0 = performance.now(), dur = FX.ms(420);
+  const tick = now => {
+    if (e._ !== value) return;
+    const k = Math.min(1, Math.max(0, (now - t0) / dur));
+    e.textContent = Math.round(before + d * k);
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
   e.animate([{transform:'scale(2.1) rotate(' + (d > 0 ? -12 : 12) + 'deg)'}, {transform:'scale(.85)', offset:.7}, {transform:'scale(1)'}], {duration:FX.ms(480), easing:SPRING});
   FX.float(at.x + at.w * .9, at.y, (d > 0 ? '+' : '') + d, (d > 0) !== !!p ? 'good total' : 'bad total');
   FX.burst(at.x, at.y, p ? '#ff6b78' : '#6dffa8', Math.min(18, 4 + Math.abs(d) * 2), {g:d > 0 ? -200 : 500, power:130});
@@ -184,8 +239,8 @@ function draw(g, ev = {}) {
     for (const p of [0,1]) for (const n of lanes[i][p]) n.dataset.zone = p ? 'foe' : !s.over && staged.some(m => m.u === +n.dataset.u) && g.s.players[0].hand.some(c => c.u === +n.dataset.u) ? 'staged' : 'board';
     place($('#top' + i), lanes[i][1]); place($('#bot' + i), lanes[i][0]);
     const l = hiddenLane === i ? null : g.loc(i), box = $('#place' + i), me = g.total(0, i), them = g.total(1, i);
-    $('#info' + i).innerHTML = l ? `<i class="kind">${KIND[l.kind]}</i><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>${l.track ? `<span class="tracks"><b class="foe">${l.track(g, i, 1)}</b><b class="mine">${l.track(g, i, 0)}</b></span>` : ''}`
-      : `<em>❔</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
+    $('#info' + i).innerHTML = l ? `<i class="kind">${KIND[l.kind]}</i><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>${l.track ? `<span class="tracks"><b class="them">${l.track(g, i, 1)}</b><b class="mine">${l.track(g, i, 0)}</b></span>` : ''}`
+      : `<em>?</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
     box.classList.toggle('hidden', !l);
     box.style.setProperty('--loc', l ? l.color : '#b9ad97');
     box.style.setProperty('--scene', l ? Scenes.scene(l.name) : 'none');
@@ -194,29 +249,44 @@ function draw(g, ev = {}) {
     $('#bot' + i).classList.toggle('target', planning && !!selected && canDrop(handCard(selected), i));
     score('#myscore' + i, me, 0); score('#foescore' + i, them, 1);
     $('#myscore' + i).classList.toggle('neg', me < 0); $('#foescore' + i).classList.toggle('neg', them < 0);
+    // ce que les cartes posées vont apporter (PC inscrits, avant les talents)
+    const coming = planning ? staged.filter(m => m.lane === i && handCard(m.u)) : [];
+    $('#plus' + i).textContent = coming.length ? '+' + coming.reduce((sum, m) => { const c = handCard(m.u); return sum + CARDS[c.id].power + c.mod + (megaPick?.u === c.u ? PT.MEGA_BONUS : 0); }, 0) : '';
   }
   hand.forEach((n, i) => n.style.setProperty('--k', i - (hand.length - 1) / 2));
   place($('#hand'), hand);
 
-  const foe = s.players[1];
-  $('#foeinfo').textContent = foe.mega ? 'Méga utilisée' : 'Méga prête';
-  $('#foehand').innerHTML = '<u></u>'.repeat(foe.hand.length);
+  const other = s.players[1];
+  $('#foeinfo').textContent = `${other.hand.length} en main · ${other.mega ? 'Méga utilisée' : 'Méga prête'}`;
+  $('#foehand').innerHTML = '<u></u>'.repeat(other.hand.length);
   setText('#turn', `Tour ${s.turn}/${PT.TURNS}`);
-  $('#speed').textContent = FX.speed > 1 ? '⏩' : '▶️';
-  $('#mute2').textContent = FX.muted ? '🔇' : '🔊';
+  [...$('#pips').children].forEach((n, i) => { n.className = i + 1 < s.turn || s.over ? 'done' : i + 1 === s.turn ? 'now' : ''; });
+  $('.table').classList.toggle('final', s.turn === PT.TURNS && !s.over);
+  const speed = $('#speed');
+  if (speed.dataset.v !== String(FX.speed)) { speed.dataset.v = FX.speed; speed.innerHTML = icon(FX.speed > 1 ? 'fast' : 'play'); }
+  const leads = [0,1,2].map(i => g.leader(i)), meter = leads.map(l => l === 0 ? 'win' : l === 1 ? 'lose' : 'tie').join();
+  if ($('#meter').dataset.v !== meter) {
+    $('#meter').dataset.v = meter;
+    $('#meter').innerHTML = leads.map(l => `<i class="${l === 0 ? 'win' : l === 1 ? 'lose' : ''}"></i>`).join('') +
+      `<b>${leads.filter(l => l === 0).length}–${leads.filter(l => l === 1).length}</b>`;
+  }
+  $('#deckcount').textContent = `Pioche ${s.players[0].deck.length}`;
   const left = planning ? energyLeft() : s.players[0].energy;
-  $('#energy').innerHTML = `<b><s class="bolt"></s>${left}</b>` + '<u></u>'.repeat(Math.min(10, Math.max(0, left)));
-  $('#hint').textContent = !planning || s.over ? '' : megaMode ? 'Touchez le Pokémon à méga-évoluer.' : selected ? 'Touchez une case allumée. Touchez encore la carte pour ses détails.' : 'Glissez une carte dans votre moitié d\'un lieu.';
+  energy(s.players[0].energy, left);
+  $('#hint').textContent = s.over ? 'Partie terminée' : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : 'Glissez une carte sous un lieu';
   const me = s.players[0], mb = $('#megabtn'), eb = $('#endbtn');
   const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => CARDS[c.id].megas.length);
   mb.textContent = me.mega ? 'Méga utilisée' : megaPick ? 'Annuler' : 'Méga';
   mb.disabled = !planning || !canMega || s.over;
   mb.classList.toggle('on', megaMode); mb.classList.toggle('pulse', planning && canMega && !megaPick && !s.over);
+  $('#undo').disabled = !planning || s.over || !staged.length;
   eb.textContent = s.over ? 'Rejouer' : busy ? '…' : 'Fin de tour';
   eb.dataset.go = s.over ? 'play' : 'end';
   eb.disabled = busy;
+  eb.classList.toggle('busy', busy && !s.over);
   const idle = planning && !s.over && !me.hand.some(c => !staged.some(m => m.u === c.u) && [0,1,2].some(i => canDrop(c, i)));
   eb.classList.toggle('pulse', idle);
+  if (planning && !s.over) persist();
   animate(old, changes, ev);
 }
 
@@ -285,7 +355,9 @@ function animate(old, changes, ev) {
 function emote(mood, back = true) {
   const a = $('#avatar');
   if (!a) return;
-  a.innerHTML = Trainers.svg(level, mood);
+  if (!a.firstElementChild) a.innerHTML = face(foe);
+  const f = a.firstElementChild;
+  f.classList.remove('idle', 'happy', 'angry', 'wow'); void f.offsetWidth; f.classList.add(mood);
   clearTimeout(emote.timer);
   if (back && mood !== 'idle') emote.timer = setTimeout(() => emote('idle'), 2600);
 }
@@ -293,7 +365,7 @@ function talk(kind, mood, keep = false) {
   const b = $('#bubble');
   if (!b) return;
   emote(mood, !keep);
-  b.textContent = Trainers.line(level, kind);
+  b.textContent = Trainers.line(foe, kind);
   b.classList.add('on');
   b.animate([{transform:'scale(.4)', opacity:0}, {transform:'scale(1)', opacity:1}], {duration:FX.ms(300), easing:SPRING});
   $('#avatar').animate([{scale:'1'}, {scale:'1.25', rotate:'-8deg'}, {scale:'1'}], {duration:FX.ms(400), easing:SPRING});
@@ -312,27 +384,71 @@ function refuse(text, node) {
   FX.sound('no'); FX.buzz(30); toast(text);
   node?.animate([0,-9,8,-6,4,0].map(x => ({translate:x + 'px 0'})), {duration:FX.ms(320)});
 }
+// Met la table en place pour `game` (nouvelle partie ou reprise).
+function enterTable() {
+  staged = []; megaPick = null; selected = null; megaMode = false; nodes = new Map();
+  downs = new Set(); hiddenLane = null; foeStaged = [];
+  overlays();
+  $('#sub').textContent = 'Combat contre ' + foe.name;
+  document.body.classList.add('ingame');
+  skeleton();
+  scrollTo(0, 0);
+  emote('idle');
+}
 function start() {
   closeModal();
   run++;
+  const all = Object.keys(Trainers.LIST), pick = chosen();
+  foe = Trainers.get(pick === 'random' ? all[Math.floor(Math.random() * all.length)] : pick);
   const mineIds = menu.deckIds();
-  game = Game.create([mineIds.length === 12 ? mineIds.slice() : Bot.buildDeck(), Bot.buildDeck()]);
-  staged = []; megaPick = null; selected = null; megaMode = false; nodes = new Map();
-  downs = new Set(); hiddenLane = null; foeStaged = [];
-  document.querySelectorAll('.bigplace').forEach(n => n.remove());
-  $('#sub').textContent = 'Combat contre ' + Trainers.LIST[level].name;
-  document.body.classList.add('ingame');
-  skeleton();
-  emote('idle');
+  game = Game.create([mineIds.length === 12 ? mineIds.slice() : Bot.buildDeck(), Bot.buildDeck(Math.random, {core:foe.team, type:foe.type})]);
+  enterTable();
+  persist();
   busy = true;
   intro(run);
+}
+function resume() {
+  const sv = saved();
+  if (!sv) return menu.home();
+  closeModal();
+  run++;
+  try {
+    foe = Trainers.get(sv.foe);
+    game = new Game(sv.state);
+    enterTable();
+    const inHand = new Set(game.s.players[0].hand.map(c => c.u));
+    staged = (sv.staged || []).filter(m => inHand.has(m.u));
+    megaPick = sv.megaPick || null;
+    busy = false;
+    wipe(); draw(game);
+    if (game.s.over) result(); else toast(`Partie reprise au tour ${game.s.turn}`);
+  } catch (err) {
+    console.error(err);
+    store.del('save'); game = null; menu.home(); toast('Sauvegarde illisible : partie effacée.');
+  }
+}
+// Écran de duel : les deux camps arrivent de chaque côté. Un toucher le passe.
+async function versus() {
+  const me = menu.profile();
+  const n = el(`<div class="vs">
+    <div class="half them" style="--c:${Trainers.color(foe)}">${face(foe)}<div><b>${esc(foe.name)}</b><small>${esc(foe.title)} · ${foe.region}</small>
+      <span class="aces">${foe.team.slice(0, 3).map(id => `<img src="${ART(id)}" alt="">`).join('')}</span></div></div>
+    <strong>VS</strong>
+    <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(menu.deckName())}</small></div></div></div>`);
+  document.body.append(n);
+  const [them, vs, us] = n.children, move = (node, from, delay = 0) => node.animate([{transform:from, opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(420), delay:FX.ms(delay), easing:SPRING, fill:'backwards'});
+  move(them, 'translateX(-100%)'); move(us, 'translateX(100%)', 90); move(vs, 'scale(4) rotate(-30deg)', 330);
+  FX.sound('turn');
+  const impact = setTimeout(() => { FX.sound('big'); FX.shake(10); FX.burst(innerWidth / 2, innerHeight / 2, ['#ffd84d', '#fff', Trainers.color(foe)], 40, {power:380}); }, FX.ms(560));
+  await Promise.race([FX.wait(2100), new Promise(r => n.addEventListener('pointerdown', r, {once:true}))]);
+  clearTimeout(impact);
+  await n.animate([{opacity:1, transform:'none'}, {opacity:0, transform:'scale(1.12)'}], {duration:FX.ms(260), easing:'ease-in', fill:'forwards'}).finished.catch(() => {});
+  n.remove();
 }
 async function intro(token) {
   hiddenLane = 0;
   draw(game);
-  FX.sound('turn');
-  const rival = Trainers.LIST[level];
-  await FX.banner(`${menu.profile().name} VS ${rival.name}`, rival.title, 1000);
+  await versus();
   if (token !== run) return;
   await showLane(game, 0);
   if (token !== run) return;
@@ -367,7 +483,7 @@ async function showcase(n, c, ev) {
   FX.sound('reveal');
   await play(['scale(1.18) perspective(800px) rotateY(-90deg)', 'scale(1) perspective(800px) rotateY(0)'], 260, 'ease-out');
   FX.burst(innerWidth / 2, innerHeight / 2, [...colors(c.id), '#fff'], 26, {power:300});
-  FX.float(innerWidth / 2, innerHeight / 2 + big.offsetHeight * .62, ev.p ? `${Trainers.LIST[level].name} joue` : 'Vous jouez', 'name');
+  FX.float(innerWidth / 2, innerHeight / 2 + big.offsetHeight * .62, ev.p ? `${foe.name} joue` : 'Vous jouez', 'name');
   await FX.wait(620);
   await play(['scale(1)', `translate(${dx}px,${dy}px) scale(${small})`], 250, 'cubic-bezier(.6,0,.9,.6)');
   done();
@@ -377,7 +493,7 @@ async function showLane(g, i, ev) {
   const token = run;
   hiddenLane = i; draw(g, ev);
   const l = g.loc(i), box = $('#place' + i);
-  const big = el(`<div class="bigplace back" style="--loc:${l.color}"><em>❔</em><strong>Lieu ${i + 1}</strong></div>`);
+  const big = el(`<div class="bigplace back" style="--loc:${l.color}"><em>?</em><strong>Lieu ${i + 1}</strong></div>`);
   document.body.append(big);
   FX.sound('turn');
   const at0 = 'translate(-50%,-50%) perspective(700px) ';
@@ -406,14 +522,20 @@ async function showLane(g, i, ev) {
 async function endTurn() {
   busy = true; selected = null; megaMode = false;
   // copie de l'état d'avant le tour : l'écran part de là, la partie réelle avance d'un coup
-  const before = game.clone();
+  const before = new Game(JSON.parse(JSON.stringify(game.s)));
   draw(before);                            // boutons verrouillés dès le premier instant
-  const token = run, bot = Bot.plan(game, 1, level);   // le bot ne voit pas vos cartes en attente
+  const token = run;
+  await new Promise(r => setTimeout(r, 30));            // le temps d'afficher avant que le bot réfléchisse
+  if (token !== run) return;
+  const bot = Bot.plan(game, 1, botLevel());            // le bot ne voit pas vos cartes en attente
   const frames = [];
   const moves = staged.slice(), mega = megaPick;
   game.hook = (ev, state) => frames.push({ev, state});
   game.endTurn([{plays:moves, mega}, bot]);
   delete game.hook;
+  // le tour est joué : on l'écrit tout de suite, recharger pendant l'animation ne perd rien
+  persist({staged:[], megaPick:null});
+  if (game.s.over) menu.record(game.s.winner);
   downs = new Set(moves.map(m => m.u));
   for (const m of moves) { const n = nodes.get(m.u); await flip(n, () => n.classList.add('facedown'), '#59d4ff'); }
   // l'adversaire pose à son tour ses cartes, de dos : on les voit avant la révélation
@@ -436,7 +558,7 @@ async function endTurn() {
 async function cutIn(id, p, when) {
   if (FX.low || FX.calm) return;
   const [t1, t2] = colors(id);
-  const n = el(`<div class="cutin ${p ? 'foe' : ''}" style="--h1:${t1};--h2:${t2}"><s></s><i class="sigil">${TYPES[CARDS[id].types[0]][0]}</i>
+  const n = el(`<div class="cutin ${p ? 'them' : ''}" style="--h1:${t1};--h2:${t2}"><s></s><i class="sigil">${TYPES[CARDS[id].types[0]][0]}</i>
     <div><small>${esc(CARDS[id].name)} · ${Talents.WHEN[when || 'A'][0]}</small><b>${esc(A[id].name)}</b></div></div>`);
   document.body.append(n);
   FX.sound('big');
@@ -495,6 +617,7 @@ async function step(ev, g, prev) {
       const targets = [...hit.map(c => c.u), ...gone].filter(u => u !== ev.u && nodes.get(u)?.isConnected);
       if (targets.length) await Promise.all(targets.map((u, i) => FX.wait(i * 60).then(() => nodes.get(u)?.isConnected && FX.attack(FX.center(src), FX.center(nodes.get(u)), type))));
     }
+    if (token !== run) return;
     const down = hit.some(c => before.has(c.u) && g.power(c) < before.get(c.u)[0]);
     if (hit.some(c => before.has(c.u) && c.lane !== before.get(c.u)[1])) FX.sound('move');
     else if (hit.length) FX.sound(down ? 'down' : 'up');
@@ -519,6 +642,7 @@ async function step(ev, g, prev) {
       for (let k = 0; k < 3; k++) setTimeout(() => FX.ring(at.x, at.y, ['#ff5de1','#5de1ff','#ffd84d'][k], 150), FX.ms(k * 140));
       await n.animate([{transform:'none'}, {transform:'scale(1.9) rotateY(720deg)', filter:'brightness(3) saturate(2)'}], {duration:FX.ms(800), easing:'ease-in', fill:'forwards'}).finished.catch(() => {});
       n.getAnimations().forEach(a => a.cancel());
+      if (token !== run) return;
       FX.flash('#ff8ae8'); FX.shake(12); FX.burst(at.x, at.y, ['#ff5de1','#5de1ff','#ffd84d','#fff'], 60, {power:420, shape:1});
     }
     draw(g, ev);
@@ -528,7 +652,7 @@ async function step(ev, g, prev) {
   } else if (ev.type === 'turn') {
     FX.sound('turn');
     await FX.banner('Tour ' + ev.turn, ev.turn === PT.TURNS ? 'Dernier tour !' : `${g.s.players[0].energy} Énergie`, 600);
-    draw(g, ev);
+    if (token === run) draw(g, ev);
   } else if (ev.type === 'tick') {
     draw(g, ev); await FX.wait(250);
   }
@@ -536,7 +660,6 @@ async function step(ev, g, prev) {
 
 async function result() {
   const g = game, token = run, w = g.s.winner;
-  menu.record(w);
   await FX.wait(300);
   for (let i = 0; i < 3; i++) {
     if (token !== run) return;
@@ -551,9 +674,68 @@ async function result() {
   const mood = w === 1 ? 'happy' : w === 0 ? 'wow' : 'idle', kind = w === 1 ? 'win' : w === 0 ? 'lose' : 'draw';
   talk(kind, mood, true);
   const rows = [0,1,2].map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
-  sheet(`<div class="versus">${Trainers.svg(level, mood)}<q>${esc($('#bubble').textContent)}</q></div><img class="me-sticker" src="${ART(menu.profile().partner)}" alt=""><h2>${w === 0 ? '🏆 Victoire !' : w === 1 ? '💀 Défaite' : '🤝 Égalité'}</h2>${rows}
-    <div class="row"><button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-close>Voir le plateau</button><button class="btn" data-go="home">Accueil</button></div>`, 'end');
+  const streak = menu.stats().streak;
+  sheet(`<h2 class="verdict ${w === 0 ? 'good' : w === 1 ? 'bad' : 'even'}">${w === 0 ? 'Victoire !' : w === 1 ? 'Défaite' : 'Égalité'}</h2>
+    <div class="versus">${face(foe, mood)}<q>${esc($('#bubble').textContent)}</q><img class="me-sticker" src="${ART(menu.profile().partner)}" alt=""></div>${rows}
+    ${streak > 1 ? `<p class="streak">${streak} victoires d'affilée</p>` : ''}
+    <div class="row"><button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-go="foes">Autre adversaire</button></div>
+    <div class="row"><button class="btn" data-close>Voir le plateau</button><button class="btn" data-go="log">Journal</button><button class="btn" data-go="home">Accueil</button></div>`, 'end');
   if (w === 0) { FX.sound('win'); FX.confetti(); } else if (w === 1) FX.sound('lose');
+}
+
+// ---------- pause, journal, abandon ----------
+function pause() {
+  const over = game.s.over;
+  sheet(`<h3>Pause</h3><p class="center">Tour ${view.s.turn}/${PT.TURNS} contre ${esc(foe.name)}</p>
+    <div class="menulist">
+      <button class="btn primary" data-close>${icon('play')} Reprendre</button>
+      <button class="btn" data-go="log">${icon('log')} Journal de la partie</button>
+      <button class="btn" data-go="rules">${icon('book')} Règles</button>
+      <button class="btn" data-go="leave">${icon('exit')} ${over ? 'Accueil' : 'Accueil (la partie est gardée)'}</button>
+      ${over ? '' : `<button class="btn danger" data-go="askabandon">${icon('flag')} Abandonner</button>`}
+    </div>${menu.quickOptions()}`, 'pause');
+}
+function journal() {
+  const turns = new Map();
+  for (const e of view.s.log) turns.set(e.n, [...(turns.get(e.n) || []), e]);
+  sheet(`<div class="dh"><h2>Journal</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
+    <div class="dbody log">${[...turns].reverse().map(([n, list]) => `<h4>Tour ${n}</h4>${list.map(e => `<p class="${e.p === 0 ? 'mine' : e.p === 1 ? 'them' : ''}">${esc(e.t)}</p>`).join('')}`).join('')}</div>`, 'drawer');
+}
+function askAbandon() {
+  sheet(`<h3>Abandonner la partie ?</h3><p class="center">Elle comptera comme une défaite.</p>
+    <div class="row"><button class="btn danger" data-go="abandon">${icon('flag')} Abandonner</button><button class="btn" data-close>Continuer à jouer</button></div>`);
+}
+// efface la partie en cours ; elle compte comme perdue si elle n'était pas finie
+function forfeit() {
+  const sv = saved();
+  store.del('save');
+  if (!sv || sv.state.over) return null;
+  menu.record(1);
+  return Trainers.get(sv.foe);
+}
+function abandon() {
+  const t = forfeit();
+  game = null;                             // sinon l'écran suivant croirait quitter une partie finie
+  closeModal(); wipe(); menu.home();
+  if (!t) return;
+  FX.sound('lose');
+  sheet(`<div class="versus">${face(t, 'happy')}<q>${esc(Trainers.line(t, 'win'))}</q></div><h3>Partie abandonnée</h3>
+    <div class="row"><button class="btn primary" data-go="play">Nouvelle partie</button><button class="btn" data-close>Fermer</button></div>`);
+}
+// « Jouer » quand une partie attend : on demande avant de l'écraser
+function play() {
+  const sv = saved();
+  if (!sv || sv.state.over) return start();
+  sheet(`<h3>Une partie est en cours</h3><p class="center">Tour ${sv.state.turn}/${PT.TURNS} contre ${esc(Trainers.get(sv.foe).name)}.</p>
+    <div class="row"><button class="btn primary" data-go="resume">Reprendre</button><button class="btn" data-go="newgame">Nouvelle partie</button></div>
+    <p class="center muted">Une nouvelle partie compte la précédente comme une défaite.</p>`);
+}
+function offerResume(sv) {
+  const t = Trainers.get(sv.foe), g = new Game(sv.state);
+  const rows = [0,1,2].filter(i => g.loc(i)).map(i => `<p class="score-row ${['win','lose','tie'][g.leader(i) < 0 ? 2 : g.leader(i)]}">${esc(g.loc(i).name)}<b>${g.total(0, i)} – ${g.total(1, i)}</b></p>`).join('');
+  sheet(`<div class="versus">${face(t)}<q>${esc(t.name)} t'attend.</q></div><h3>Reprendre la partie ?</h3><p class="center">Tour ${g.s.turn}/${PT.TURNS}</p>${rows}
+    <div class="row"><button class="btn primary pulse" data-go="resume">Reprendre</button><button class="btn danger" data-go="askabandon">Abandonner</button></div>
+    <div class="row"><button class="link" data-close>Plus tard</button></div>`);
 }
 
 // ---------- actions du joueur ----------
@@ -563,8 +745,9 @@ function stage(u, lane) {
   if (!canDrop(c, lane)) return refuse(game.cost(c) > energyLeft() ? 'Pas assez d\'Énergie.' : 'Ce lieu est fermé ou complet.', nodes.get(u)), draw(game);
   staged.push({u, lane}); selected = null;
   draw(game);
-  const at = FX.center(nodes.get(u));
-  FX.sound('drop'); FX.buzz(15); FX.ring(at.x, at.y, colors(c.id)[0], at.w);
+  FX.sound('drop'); FX.buzz(15);
+  // l'anneau part quand la carte a fini de glisser, sur sa nouvelle place
+  setTimeout(() => { const n = nodes.get(u); if (n?.isConnected) { const at = FX.center(n); FX.ring(at.x, at.y, colors(c.id)[0], at.w); } }, FX.ms(300));
 }
 function unstage(u) {
   staged = staged.filter(m => m.u !== u);
@@ -620,7 +803,7 @@ function showPeek(target) {
     const diff = power - d.power;
     html = cardHTML(id, {power, pid:c?.mega?.pid || form?.pid, name:c?.mega?.name}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${typeTags(id)}</div>
       <h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}${statusLines(c)}
-      ${form ? `<p>✨ Forme ${esc(form.name)} active</p>` : d.form ? `<p>✨ ${esc(d.form.text)}</p>` : ''}
+      ${form ? `<p><b>Forme ${esc(form.name)}</b> active</p>` : d.form ? `<p><b>Forme :</b> ${esc(d.form.text)}</p>` : ''}
       ${diff ? `<p class="${diff > 0 ? 'good' : 'bad'}">${diff > 0 ? '+' : ''}${diff} PC en ce moment</p>` : ''}</div>`;
   }
   hidePeek();
@@ -699,8 +882,7 @@ addEventListener('pointercancel', endDrag);
 
 function toggleMute() {
   FX.muted = !FX.muted; store.set('muted', FX.muted);
-  $('#mute').textContent = FX.muted ? '🔇' : '🔊';
-  if (game) $('#mute2').textContent = $('#mute').textContent;
+  $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
   FX.sound('pick');
 }
 document.addEventListener('click', e => {
@@ -716,17 +898,25 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'mute' || d.go === 'mute') return toggleMute();
   if ('close' in d) return closeModal();
-  if (d.go === 'play') return start();
+  if (d.go === 'play') return play();
+  if (d.go === 'resume') return resume();
+  if (d.go === 'newgame') { forfeit(); return start(); }
+  if (d.go === 'askabandon') return askAbandon();
+  if (d.go === 'abandon') return abandon();
   if (menu.click(d, t)) return;
   if (!game) return;
+  if (d.go === 'pause') return pause();
+  if (d.go === 'log') return journal();
+  if (d.go === 'leave') { closeModal(); return menu.home(); }
   if (d.go === 'taunt') return talk('intro', 'happy');
-  if (d.go === 'speed') { FX.speed = FX.speed > 1 ? 1 : 2.2; store.set('speed', FX.speed); t.textContent = FX.speed > 1 ? '⏩' : '▶️'; return toast(FX.speed > 1 ? 'Animations rapides' : 'Animations normales'); }
+  if (d.go === 'speed') { FX.speed = FX.speed > 1 ? 1 : 2.2; store.set('speed', FX.speed); t.dataset.v = FX.speed; t.innerHTML = icon(FX.speed > 1 ? 'fast' : 'play'); return toast(FX.speed > 1 ? 'Animations rapides' : 'Animations normales'); }
   if (d.mega) { const [u, i] = d.mega.split(':').map(Number); megaPick = {u, i}; closeModal(); FX.sound('up'); return draw(game); }
   if (d.unstage) { closeModal(); return unstage(+d.unstage); }
   if (d.u) return tapCard(t);
   if (d.peek) return details(+d.peek);
   if (busy) return;
   if (d.go === 'end') return endTurn();
+  if (d.go === 'undo') { staged = []; megaPick = null; megaMode = false; selected = null; FX.sound('pick'); return draw(game); }
   if (d.go === 'mega') { if (megaPick) megaPick = null; else megaMode = !megaMode; selected = null; FX.sound('pick'); return draw(game); }
   if (t.matches('.cards')) return selected ? stage(selected, +d.lane) : undefined;
   if (d.lane !== undefined) {
@@ -736,9 +926,12 @@ document.addEventListener('click', e => {
   }
 });
 document.addEventListener('input', e => menu.input(e));
-$('#mute').textContent = FX.muted ? '🔇' : '🔊';
+$('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
 if (store.get('dark', false)) document.documentElement.dataset.theme = 'dark';
 menu = PT.Menu({$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, toast, ART, SPRING,
-  level:() => level, setLevel:v => { level = v; store.set('level', v); }});
-menu.home();
+  saved, chosen, setFoe:id => { store.set('foe', id); if (id !== 'random') foe = Trainers.get(id); }});
+// au chargement : on revient où on était, et on propose de reprendre la partie interrompue
+const sv = saved();
+if (sv?.state.over) resume();
+else { menu.restore(); if (sv) offerResume(sv); }
 })();

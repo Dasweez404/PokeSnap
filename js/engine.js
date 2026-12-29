@@ -33,7 +33,8 @@ class Game {
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   pick(a) { return a.length ? a[Math.floor(this.rand() * a.length)] : null; }
   make(id, p) { return {u:++this.s.uid, id, p, lane:-1, mod:0, st:{}, fl:{}, off:0, mega:null}; }
-  say(t) { this.s.log.push(t); }
+  // journal de la partie : texte, camp concerné (s'il y en a un), tour
+  say(t, p) { this.s.log.push({t, p, n:this.s.turn}); }
   card(c) { return CARDS[c.id]; }
   name(c) { return c.mega ? c.mega.name : CARDS[c.id].name; }
   typesOf(c) { return CARDS[c.id].types; }
@@ -163,7 +164,7 @@ class Game {
     if (!c || c.lane < 0 || this.stuck(c)) return false;
     const to = this.pick(this.otherLanes(c.lane).filter(i => !this.full(c.p, i)));
     if (to === null) return false;
-    this.say(`💨 ${this.name(c)} change de lieu.`);
+    this.say(`${this.name(c)} change de lieu.`, c.p);
     return this.move(c, to);
   }
   destroy(c) {
@@ -174,7 +175,7 @@ class Game {
     const pl = this.s.players[c.p];
     pl.lost++;
     pl.det.push(c);
-    this.say(`💥 ${this.name(c)} est détruit.`);
+    this.say(`${this.name(c)} est détruit.`, c.p);
     c.st = {};
     c.mega = null;
     if (ab.destroyed && !quiet) ab.destroyed(this, c);
@@ -187,7 +188,7 @@ class Game {
     pl.hand.splice(i, 1);
     pl.tossed++;
     pl.disc.push(c);
-    this.say(`🗑️ ${this.name(c)} est défaussé.`);
+    this.say(`${this.name(c)} est défaussé.`, c.p);
     const ab = this.ability(c);
     if (ab.discarded) ab.discarded(this, c);
     return true;
@@ -206,7 +207,7 @@ class Game {
       for (const p of [0,1]) {
         if (fl['goal' + p] || goal.progress(this, p, i) < goal.need) continue;
         fl['goal' + p] = 1;
-        this.say(`🎯 ${p ? '🔴' : '🔵'} Objectif rempli : ${this.loc(i).name} !`);
+        this.say(`Objectif rempli : ${this.loc(i).name}.`, p);
         goal.reward(this, p, i);
         this.emit('loc', {lane:i, goal:p});
       }
@@ -221,6 +222,7 @@ class Game {
   // lance un talent et signale à l'interface qui agit
   trigger(c, fn, when, x) {
     const lane = c.lane;
+    this.say(`${this.name(c)} active « ${this.ability(c).name} ».`, c.p);
     fn(this, c, x);
     this.emit('ability', {u:c.u, lane, when});
   }
@@ -233,11 +235,14 @@ class Game {
       const lane = s.lanes[s.turn - 1];
       lane.open = true;
       const l = LOCS[lane.loc];
-      this.say(`${l.emoji} Lieu révélé : ${l.name}.`);
+      this.say(`Lieu révélé : ${l.name}.`);
       this.emit('reveal', {lane:s.turn - 1});
       if (l.reveal) { l.reveal(this, s.turn - 1); this.emit('loc', {lane:s.turn - 1}); }
     }
-    s.players.forEach((pl, p) => { pl.energy = s.turn + pl.next; pl.next = 0; this.draw(p, 1); });
+    s.players.forEach((pl, p) => {
+      pl.energy = s.turn + pl.next; pl.next = 0;
+      for (const c of this.draw(p, 1)) this.say(p ? 'L\'adversaire pioche une carte.' : `Vous piochez ${CARDS[c.id].name}.`, p);
+    });
     this.emit('turn', {turn:s.turn});
   }
   order() {
@@ -256,7 +261,7 @@ class Game {
     pl.mega = true;
     this.cure(c);
     c.mega = form;
-    this.say(`🧬 ${form.name} ! Méga-Évolution (+${MEGA_BONUS} PC).`);
+    this.say(`${form.name} ! Méga-Évolution, +${MEGA_BONUS} PC.`, p);
     this.emit('mega', {u:c.u, lane:c.lane});
     return true;
   }
@@ -269,7 +274,7 @@ class Game {
     pl.hand.splice(k, 1);
     this.side(p, i).filter(x => x.id === 964).forEach(x => { x.fl.joined = 1; });
     this.place(c, p, i);
-    this.say(`${p ? '🔴' : '🔵'} ${CARDS[c.id].name} arrive (${this.loc(i)?.name ?? 'lieu inconnu'}).`);
+    this.say(`${CARDS[c.id].name} arrive : ${this.loc(i)?.name ?? 'lieu caché'}.`, p);
     const l = this.loc(i);
     this.emit('play', {u:c.u, p, lane:i});
     if (l?.enter) { l.enter(this, c, i); this.emit('loc', {lane:i}); }

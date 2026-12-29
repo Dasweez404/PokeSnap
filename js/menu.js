@@ -6,6 +6,7 @@ const MAX_DECKS = 6, SIZE = 12;
 
 PT.Menu = ui => {
   const {$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, ART, SPRING} = ui;
+  const {icon} = PT;
   const valid = ids => [...new Set(ids)].filter(id => CARDS[id]).slice(0, SIZE);
   let decks = store.get('decks', null) || [{name:'Mon deck', ids:store.get('deck', [])}];
   decks = decks.map(d => ({name:String(d.name), ids:valid(d.ids || [])}));
@@ -13,8 +14,11 @@ PT.Menu = ui => {
   let active = Math.min(store.get('active', 0), decks.length - 1);
   const deck = () => decks[active];
   const save = () => { store.set('decks', decks); store.set('active', active); };
-  const filter = {q:'', types:new Set(), costs:new Set(), gen:'', tag:'', sort:'num', desc:false};
+  // la recherche et les filtres sont gardés d'une visite à l'autre
+  const kept = store.get('filter', {});
+  const filter = {q:'', gen:'', tag:'', sort:'num', desc:false, ...kept, types:new Set(kept.types), costs:new Set(kept.costs)};
   let limit = 60, watcher;
+  const tab = name => { document.body.dataset.tab = name; store.set('tab', name); };
 
   // ---------- profil : ton nom, ton partenaire, la couleur de ton carnet ----------
   const INKS = {rouge:['#e0323f','#a91d31'], ocean:['#1f7ac2','#155384'], foret:['#2f8a4c','#1d5c32'], violet:['#8049b8','#553080'], rose:['#d9477f','#9c2b59']};
@@ -32,26 +36,57 @@ PT.Menu = ui => {
   const keepName = () => { me.name = $('#pf-name')?.value.trim().slice(0, 14) || me.name; store.set('me', me); };
 
   // ---------- accueil ----------
+  const LEVEL = {facile:'Facile', normal:'Normal', expert:'Expert'};
+  const stats = () => store.get('stats', {win:0, lose:0, draw:0, streak:0});
+  function oppoCard(pick) {
+    if (pick === 'random') return `<button class="oppo" data-go="foes" style="--c:#8a93a8"><span class="face"><span class="dice">${icon('dice')}</span></span>
+      <span class="id"><b>Au hasard</b><small>Un des ${Object.keys(Trainers.LIST).length} dresseurs</small></span><i>${icon('swap')}</i></button>`;
+    const t = Trainers.get(pick);
+    return `<button class="oppo" data-go="foes" style="--c:${Trainers.color(t)}">${Trainers.face(t, ART)}
+      <span class="id"><b>${t.name}</b><small>${t.title} · ${t.region}</small><span class="aces">${t.team.slice(0, 4).map(id => `<img src="${ART(id)}" alt="${CARDS[id].name}" loading="lazy">`).join('')}</span></span>
+      <span class="end"><em class="lvl ${t.level}">${LEVEL[t.level]}</em><i>${icon('swap')}</i></span></button>`;
+  }
   function home() {
-    document.body.dataset.tab = 'home';
+    tab('home');
     $('#sub').textContent = 'Duel de cartes';
     const ids = deck().ids.length >= 5 ? deck().ids : DEX.map(r => r[0]);
     const fan = ids.slice().sort(() => Math.random() - .5).slice(0, 3);
-    const stats = store.get('stats', {win:0, lose:0, draw:0, streak:0});
-    const ready = deck().ids.length === SIZE;
+    const s = stats(), ready = deck().ids.length === SIZE, pick = ui.chosen();
+    const sv = ui.saved(), on = sv && !sv.state.over;
     screen(`<div class="home"><div class="home-a">
-      <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>✏️</i></button>
+      <button class="hello" data-go="profile"><img class="me-sticker" src="${ART(me.partner)}" alt=""><span><small>Le carnet de</small><b>${esc(me.name)}</b></span><i>${icon('pencil')}</i></button>
       <section class="hero"><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 1}`})).join('')}</div></section>
       </div><div class="home-b">
-      <button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${Trainers.LIST[ui.level()].name}</small></button>
-      <h2>Ton adversaire</h2>
-      <div class="rivals">${Object.entries(Trainers.LIST).map(([k, t]) => `<button class="rival ${k === ui.level() ? 'on' : ''}" data-level="${k}" aria-pressed="${k === ui.level()}">
-        ${Trainers.svg(k, k === ui.level() ? 'happy' : 'idle')}<b>${t.name}</b><small>${k}</small></button>`).join('')}</div>
+      ${on ? `<button class="playbtn resume" data-go="resume"><b>REPRENDRE</b><small>Tour ${sv.state.turn}/${PT.TURNS} contre ${Trainers.get(sv.foe).name}</small></button>
+        <div class="subrow"><button class="btn" data-go="play">Nouvelle partie</button><button class="btn" data-go="askabandon">${icon('flag')} Abandonner</button></div>`
+      : `<button class="playbtn" data-go="play"><b>COMBATTRE</b><small>contre ${pick === 'random' ? 'un dresseur au hasard' : Trainers.get(pick).name}</small></button>`}
+      <h2>Ton adversaire</h2>${oppoCard(pick)}
       <h2>Ton deck</h2>
-      <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt ✓' : deck().ids.length + '/12'}</span></span>
+      <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt' : deck().ids.length + '/12'}</span></span>
         <span class="minis">${Array.from({length:SIZE}, (_, i) => deck().ids[i] ? `<img src="${ART(deck().ids[i])}" alt="" loading="lazy">` : '<u></u>').join('')}</span>
         ${ready ? '' : '<small>Deck incomplet : un deck aléatoire sera utilisé.</small>'}</button>
-      <p class="record">🏆 ${stats.win} victoires · 💀 ${stats.lose} défaites · 🔥 série de ${stats.streak}</p></div></div>`);
+      <p class="record"><span><b>${s.win}</b> victoires</span><span><b>${s.lose}</b> défaites</span><span><b>${s.streak}</b> d'affilée</span></p></div></div>`);
+  }
+
+  // ---------- choix de l'adversaire ----------
+  let cat = 'all', who = '';
+  function foes() {
+    sheet(`<div class="dh"><h2>Adversaire</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
+      <div class="dbody"><div class="searchrow"><input id="foe-q" type="search" placeholder="Nom, région, Pokémon…" value="${esc(who)}"><button class="btn" data-foe="random">${icon('dice')} Au hasard</button></div>
+      <div class="chips scroll">${[['all', 'Tous'], ...Object.entries(Trainers.CATS)].map(([k, l]) => `<button class="chip ${k === cat ? 'on' : ''}" data-fcat="${k}">${l}</button>`).join('')}</div>
+      <div class="foes" id="foes"></div>
+      <p class="credit">Sprites des dresseurs : Pokémon Showdown, dont des dessins de ${Trainers.ARTISTS}.</p></div>`, 'drawer picker');
+    foeGrid();
+  }
+  function foeGrid() {
+    const words = norm(who).split(/\s+/).filter(Boolean), pick = ui.chosen();
+    const list = Object.values(Trainers.LIST).filter(t => (cat === 'all' || t.cat === cat) &&
+      words.every(w => norm([t.name, t.title, t.region, Trainers.CATS[t.cat], ...t.names].join(' ')).includes(w)));
+    let last = null;
+    $('#foes').innerHTML = list.map((t, i) => {
+      const group = cat === 'all' ? `${Trainers.CATS[t.cat]} · ${t.region}` : t.region, head = group === last ? '' : `<h4>${last = group}</h4>`;
+      return `${head}<button class="foe-tile ${t.id === pick ? 'on' : ''}" data-foe="${t.id}" style="--c:${Trainers.color(t)};--d:${Math.min(i, 18) * 18}ms">${Trainers.face(t, ART)}<b>${t.name}</b><small>${t.title}</small></button>`;
+    }).join('') || '<p class="none">Aucun dresseur ne correspond.</p>';
   }
 
   function rules() {
@@ -88,26 +123,31 @@ PT.Menu = ui => {
 
   // ---------- options ----------
   const choice = (key, current, list) => `<div class="seg">${list.map(([v, label]) => `<button data-opt="${key}" data-val="${v}" class="${String(current) === String(v) ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+  // réglages rapides, proposés aussi dans la pause
+  const quickOptions = () => `<div class="opt"><b>Sons</b>${choice('muted', FX.muted, [[false, 'Activés'], [true, 'Coupés']])}</div>
+    <div class="opt"><b>Vitesse des animations</b>${choice('speed', FX.speed, [[1, 'Normale'], [2.2, 'Rapide'], [3.2, 'Éclair']])}</div>`;
   function options() {
-    document.body.dataset.tab = 'options';
+    tab('options');
     $('#sub').textContent = 'Options';
     screen(`<div class="panel"><button class="btn back" data-go="home">‹ Accueil</button>
       <div class="opt"><b>Sons</b>${choice('muted', FX.muted, [[false, 'Activés'], [true, 'Coupés']])}</div>
       <div class="opt"><b>Vibrations</b>${choice('novib', FX.novib, [[false, 'Oui'], [true, 'Non']])}</div>
-      <div class="opt"><b>Vitesse des animations</b>${choice('speed', FX.speed, [[1, 'Normale'], [1.6, 'Rapide'], [2.6, 'Éclair']])}</div>
+      <div class="opt"><b>Vitesse des animations</b>${choice('speed', FX.speed, [[1, 'Normale'], [2.2, 'Rapide'], [3.2, 'Éclair']])}</div>
+      <div class="opt"><b>Niveau du bot</b>${choice('diff', store.get('diff', 'auto'), [['auto', 'Celui du dresseur'], ['facile', 'Facile'], ['normal', 'Normal'], ['expert', 'Expert']])}</div>
       <div class="opt"><b>Effets visuels</b>${choice('low', FX.low, [[false, 'Complets'], [true, 'Légers']])}</div>
       <div class="opt"><b>Gyroscope (les cartes suivent le téléphone)</b>${choice('gyro', FX.gyro, [[true, 'Oui'], [false, 'Non']])}</div>
       <div class="opt"><b>Thème</b>${choice('dark', document.documentElement.dataset.theme === 'dark', [[false, 'Clair'], [true, 'Sombre']])}</div>
-      <button class="btn" data-go="resetstats">Remettre les statistiques à zéro</button></div>`);
+      <button class="btn" data-go="resetstats">Remettre les statistiques à zéro</button>
+      <p class="credit">Artworks des Pokémon : PokéAPI. Sprites des dresseurs : Pokémon Showdown, dont des dessins de ${Trainers.ARTISTS}.</p></div>`);
   }
   function setOption(key, val) {
-    const v = val === 'true' ? true : val === 'false' ? false : +val;
+    const v = val === 'true' ? true : val === 'false' ? false : isNaN(+val) ? val : +val;
     if (key === 'dark') document.documentElement.dataset.theme = v ? 'dark' : '';
-    else FX[key] = v;
+    else if (key !== 'diff') FX[key] = v;
     store.set(key, v);
     if (key === 'gyro') FX.setGyro(v);
     document.querySelectorAll(`[data-opt="${key}"]`).forEach(b => b.classList.toggle('on', b.dataset.val === val));
-    $('#mute').textContent = FX.muted ? '🔇' : '🔊';
+    $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
     FX.sound('pick'); if (key === 'novib') FX.buzz(40);
   }
 
@@ -139,11 +179,11 @@ PT.Menu = ui => {
       .sort((a, b) => dir * (typeof key(a) === 'string' ? key(a).localeCompare(key(b), 'fr') : key(a) - key(b)) || a.cost - b.cost || a.id - b.id);
   }
   function collection() {
-    document.body.dataset.tab = 'deck';
+    tab('deck');
     $('#sub').textContent = 'Collection et decks';
     const opt = (v, l, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`;
     screen(`<div class="deckbar" id="deckbar"></div>
-      <div class="toolbar"><div class="searchrow"><input id="f-q" type="search" placeholder="🔍 Nom, type, effet (ex. brûle, pioche)" value="${esc(filter.q)}"></div>
+      <div class="toolbar"><div class="searchrow"><input id="f-q" type="search" placeholder="Nom, type, effet (ex. brûle, pioche)" value="${esc(filter.q)}"></div>
         <div class="searchrow"><select id="f-sort" aria-label="Trier par">${Object.entries(SORTS).map(([k, s]) => opt(k, 'Tri : ' + s[0], filter.sort)).join('')}</select>
           <button class="btn" data-go="dir" aria-label="Inverser l'ordre">${filter.desc ? '↓' : '↑'}</button>
           <select id="f-tag" aria-label="Catégorie">${Object.entries(TAGS).map(([k, l]) => opt(k, l, filter.tag)).join('')}</select>
@@ -164,8 +204,8 @@ PT.Menu = ui => {
       <div class="deckinfo"><div class="curve" title="Répartition des coûts">${curve.map((n, i) => `<span><i style="height:${n / top * 100}%"></i><small>${i + 1}</small></span>`).join('')}</div>
         <div class="nums"><b>${ids.length}/12</b><small>coût moyen ${avg}<br>${ids.filter(id => CARDS[id].megas.length).length} méga possibles</small></div>
         <button class="btn primary ${ids.length === SIZE ? 'pulse' : ''}" data-go="play" ${ids.length === SIZE ? '' : 'disabled'}>Jouer</button></div>
-      <div class="deckactions"><button data-go="complete" ${ids.length === SIZE ? 'disabled' : ''}>✨ Compléter</button><button data-go="random">🎲 Aléatoire</button>
-        <button data-go="rename">✏️ Renommer</button><button data-go="clear">🧹 Vider</button>${decks.length > 1 ? '<button data-go="deletedeck">🗑️</button>' : ''}</div>`;
+      <div class="deckactions"><button data-go="complete" ${ids.length === SIZE ? 'disabled' : ''}>${icon('wand')} Compléter</button><button data-go="random">${icon('dice')} Aléatoire</button>
+        <button data-go="rename">${icon('pencil')} Renommer</button><button data-go="clear">${icon('cross')} Vider</button>${decks.length > 1 ? `<button data-go="deletedeck" aria-label="Supprimer le deck">${icon('trash')}</button>` : ''}</div>`;
     $('#deckbar').querySelectorAll('[data-rm]').forEach((c, i) => {
       if (added === 'all' || +c.dataset.rm === added)
         c.animate([{transform:'scale(1.7) rotate(9deg)', opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(380), delay:added === 'all' ? FX.ms(i * 45) : 0, easing:SPRING, fill:'backwards'});
@@ -174,9 +214,10 @@ PT.Menu = ui => {
   const tile = (c, i) => {
     const inDeck = deck().ids.includes(c.id);
     return `<div class="tile ${inDeck ? 'picked' : ''} ${i < 24 ? 'in' : ''}" style="--d:${i * 16}ms">${cardHTML(c.id, {attr:`data-id="${c.id}"`})}
-      <button class="quick" data-toggle="${c.id}" aria-label="${inDeck ? 'Retirer' : 'Ajouter'} ${esc(c.name)}">${inDeck ? '✓' : '+'}</button></div>`;
+      <button class="quick" data-toggle="${c.id}" aria-label="${inDeck ? 'Retirer' : 'Ajouter'} ${esc(c.name)}">${icon(inDeck ? 'check' : 'plus')}</button></div>`;
   };
   function grid(keep) {
+    store.set('filter', {...filter, types:[...filter.types], costs:[...filter.costs]});
     const list = matches(), group = SORTS[filter.sort][2];
     if (!keep) limit = 60;
     let last = null, html = '';
@@ -195,7 +236,8 @@ PT.Menu = ui => {
   function mark() {
     $('#grid').querySelectorAll('.tile').forEach(t => {
       const b = t.querySelector('.quick'), on = deck().ids.includes(+b.dataset.toggle);
-      t.classList.toggle('picked', on); b.textContent = on ? '✓' : '+';
+      if (t.classList.contains('picked') !== on) b.innerHTML = icon(on ? 'check' : 'plus');
+      t.classList.toggle('picked', on);
     });
   }
   function toggle(id, from) {
@@ -228,12 +270,8 @@ PT.Menu = ui => {
     if (d.opt) return setOption(d.opt, d.val), true;
     if (d.partner) { keepName(); me.partner = +d.partner; store.set('me', me); $('#pf-img').src = ART(me.partner); FX.sound('drop'); return true; }
     if (d.ink) { keepName(); me.ink = d.ink; store.set('me', me); applyInk(); document.querySelectorAll('[data-ink]').forEach(b => b.classList.toggle('on', b === t)); FX.sound('pick'); return true; }
-    if (d.level) {
-      ui.setLevel(d.level); FX.sound('pick');
-      document.querySelectorAll('.rival').forEach(r => { const on = r.dataset.level === d.level; r.classList.toggle('on', on); r.setAttribute('aria-pressed', on); r.querySelector('svg').outerHTML = Trainers.svg(r.dataset.level, on ? 'happy' : 'idle'); });
-      $('.playbtn small').textContent = 'contre ' + Trainers.LIST[d.level].name;
-      return true;
-    }
+    if (d.foe) { ui.setFoe(d.foe); FX.sound('drop'); FX.buzz(15); closeModal(); home(); return true; }
+    if (d.fcat) { cat = d.fcat; document.querySelectorAll('[data-fcat]').forEach(b => b.classList.toggle('on', b === t)); foeGrid(); FX.sound('pick'); return true; }
     if (d.peek) return details(+d.peek), true;
     if (d.deck !== undefined) { active = +d.deck; save(); deckbar('all'); grid(); FX.sound('pick'); return true; }
     if (d.rm) return toggle(+d.rm), true;
@@ -249,7 +287,7 @@ PT.Menu = ui => {
       t.classList.toggle('on', set.has(v)); grid(); FX.sound('pick'); return true;
     }
     const go = {
-      home, deck:collection, options, rules, profile:editProfile,
+      home, deck:collection, options, rules, profile:editProfile, foes,
       saveprofile:() => { keepName(); closeModal(); home(); },
       random:() => { setIds(Bot.buildDeck(), 'all'); FX.sound('up'); }, clear:() => setIds([]), complete, rename,
       savename:() => { deck().name = $('#deckname').value.trim().slice(0, 18) || deck().name; save(); closeModal(); deckbar(); },
@@ -269,6 +307,7 @@ PT.Menu = ui => {
   function input(e) {
     const k = e.target.id?.startsWith('f-') && e.target.id.slice(2);
     if (k) { filter[k] = e.target.value; grid(); }
+    if (e.target.id === 'foe-q') { who = e.target.value; foeGrid(); }
     if (e.target.id === 'pf-search') {
       const q = norm(e.target.value.trim());
       $('#pf-list').innerHTML = q ? Object.values(CARDS).filter(c => norm(c.name).includes(q)).slice(0, 8)
@@ -276,11 +315,13 @@ PT.Menu = ui => {
     }
   }
   function record(winner) {
-    const s = store.get('stats', {win:0, lose:0, draw:0, streak:0});
+    const s = stats();
     s[winner === 0 ? 'win' : winner === 1 ? 'lose' : 'draw']++;
     s.streak = winner === 0 ? s.streak + 1 : 0;
     store.set('stats', s);
   }
-  return {home, click, input, record, deckIds:() => deck().ids, profile:() => me};
+  // au chargement : retour à l'écran qu'on avait quitté
+  const restore = () => ({deck:collection, options}[store.get('tab', 'home')] || home)();
+  return {home, restore, click, input, record, stats, quickOptions, deckIds:() => deck().ids, deckName:() => deck().name, profile:() => me};
 };
 })();

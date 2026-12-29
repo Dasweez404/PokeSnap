@@ -13,6 +13,15 @@ for (const c of Object.values(CARDS)) {
 }
 for (let i = 0; i < 200; i++) assert.strictEqual(new Set(Bot.buildDeck(rnd)).size, DECK);
 
+// chaque dresseur : ses Pokémon existent et se retrouvent dans son deck de 12
+require('../js/trainers.js');
+for (const t of Object.values(Trainers.LIST)) {
+  assert.strictEqual(t.team.length, t.names.length, `${t.name} : Pokémon inconnu dans ${t.names}`);
+  const d = Bot.buildDeck(rnd, {core:t.team, type:t.type});
+  assert.strictEqual(new Set(d).size, DECK, t.name);
+  assert(t.team.slice(0, DECK).every(id => d.includes(id)), `${t.name} : équipe absente du deck`);
+}
+
 // les PC montent et descendent sans détruire ; la destruction est un effet à part
 {
   const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 3);

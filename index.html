@@ -14,15 +14,15 @@
 <header>
   <i class="hdeco" aria-hidden="true"></i>
   <button class="brand" data-go="home"><span class="lens"></span><h1>PokéTriade<small id="sub">Duel de cartes</small></h1></button>
-  <span><button class="ghost" id="mute" aria-label="Activer ou couper le son">🔊</button> <button class="ghost" id="theme" aria-label="Changer de thème">🌓</button></span>
+  <span class="htools"><button class="ghost" id="mute" aria-label="Activer ou couper le son" data-icon="sound"></button><button class="ghost" id="theme" aria-label="Changer de thème" data-icon="theme"></button></span>
 </header>
 <main id="app"></main>
 <nav class="dock" aria-label="Navigation">
-  <button data-go="home" data-tab="home"><i>🏠</i>Accueil</button>
-  <button data-go="deck" data-tab="deck"><i>🎴</i>Decks</button>
-  <button class="dbig" data-go="play" aria-label="Combattre"><i>⚔️</i></button>
-  <button data-go="options" data-tab="options"><i>⚙️</i>Options</button>
-  <button data-go="rules"><i>📖</i>Règles</button>
+  <button data-go="home" data-tab="home"><i data-icon="home"></i>Accueil</button>
+  <button data-go="deck" data-tab="deck"><i data-icon="cards"></i>Decks</button>
+  <button class="dbig" data-go="play" aria-label="Combattre"><i data-icon="battle"></i></button>
+  <button data-go="options" data-tab="options"><i data-icon="gear"></i>Options</button>
+  <button data-go="rules"><i data-icon="book"></i>Règles</button>
 </nav>
 <div id="modal" hidden></div>
 <canvas id="fx" aria-hidden="true"></canvas>
@@ -35,6 +35,7 @@
 <script src="js/rules.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/bot.js"></script>
+<script src="js/icons.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/trainers.js"></script>
 <script src="js/scenes.js"></script>

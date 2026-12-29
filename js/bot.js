@@ -91,27 +91,30 @@ const clauses = c => PT.A[c.key].list.map(q => `${q.when} ${q.verb} ${q.per || '
 const fits = (c, plan) => clauses(c).some(s => plan.test(s) || (plan === PLANS.defausse && s[0] === 'X'));
 
 // Deck de 12 : une bonne courbe, une idée directrice (un type ou une stratégie) et deux méga-évolutions possibles.
-function buildDeck(rand = Math.random) {
+// `core` : des cartes imposées (les Pokémon d'un dresseur), complétées autour de son `type`.
+function buildDeck(rand = Math.random, {core = [], type = 0} = {}) {
   const all = Object.values(CARDS);
   const pick = a => a[Math.floor(rand() * a.length)];
-  const type = pick(Object.keys(PT.TYPES).map(Number));
-  const plan = rand() < .25 ? pick(Object.values(PLANS)) : null;
-  const deck = [];
-  const add = list => { const f = list.filter(c => !deck.includes(c.id)); if (f.length) deck.push(pick(f).id); return f.length; };
+  const theme = type || pick(Object.keys(PT.TYPES).map(Number));
+  const plan = !type && rand() < .25 ? pick(Object.values(PLANS)) : null;
+  const deck = [...new Set(core)].slice(0, 12);
+  const add = list => { if (deck.length >= 12) return false; const f = list.filter(c => !deck.includes(c.id)); if (f.length) deck.push(pick(f).id); return f.length > 0; };
+  const themed = pool => pool.filter(c => plan ? fits(c, plan) : c.types.includes(theme));
   // les deux méga-évolutions se trouvent à des coûts variables, pour laisser toutes les cartes sortir
   const spots = [2, 3, 4, 5, 6];
-  for (let i = 0; i < 2; i++) { const cost = spots.splice(Math.floor(rand() * spots.length), 1)[0]; add(all.filter(c => c.cost === cost && c.megas.length)); }
+  for (let i = deck.filter(id => CARDS[id].megas.length).length; i < 2; i++) {
+    const cost = spots.splice(Math.floor(rand() * spots.length), 1)[0];
+    add(all.filter(c => c.cost === cost && c.megas.length));
+  }
   const curve = {1:2, 2:3, 3:3, 4:2, 5:1, 6:1};
   for (const [cost, n] of Object.entries(curve)) {
-    let have = deck.filter(id => CARDS[id].cost === +cost).length;
-    while (have < n) {
+    for (let have = deck.filter(id => CARDS[id].cost === +cost).length; have < n && deck.length < 12; have++) {
       const pool = all.filter(c => c.cost === +cost);
-      const themed = pool.filter(c => plan ? fits(c, plan) : c.types.includes(type));
-      if (!(rand() < .65 && add(themed))) add(pool);
-      have++;
+      if (!(rand() < (core.length ? .8 : .65) && add(themed(pool)))) add(pool);
     }
   }
-  return deck.slice(0, 12);
+  while (deck.length < 12) { const cheap = all.filter(c => c.cost <= 3); if (!(rand() < .65 && add(themed(cheap)))) add(cheap); }
+  return deck;
 }
 
 PT.Bot = {plan, enumerate, evaluate, buildDeck};
