@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const {CARDS, TYPES, LOCS, A, WHEN, Game, Bot, textOf, CASTFORM} = PT;
+const {CARDS, TYPES, A, Game, Bot, textOf} = PT;
 const $ = s => document.querySelector(s);
 const ART = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -35,9 +35,9 @@ function sheet(html) {
 }
 const closeModal = () => { modal.hidden = true; };
 function details(id, opts = {}) {
-  const d = CARDS[id], a = A[d.key];
+  const d = CARDS[id];
   const tags = d.types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${TYPES[t][0]}</span>`).join('');
-  const lines = [a.when !== 'none' ? `<p><b>${WHEN[a.when]} :</b> ${esc(textOf(id))}</p>` : `<p>Pas de talent, mais beaucoup de PC.</p>`];
+  const lines = [`<h4>« ${esc(A[id].name)} »</h4>`, ...textOf(id).map(l => `<p><b>${l.when} :</b> ${esc(l.text)}</p>`)];
   if (id === 351) lines.push(`<p><b>Forme :</b> suit la météo du lieu (Feu, Eau ou Glace), +4 PC.</p>`);
   if (d.form) lines.push(`<p><b>Forme :</b> ${esc(d.form.text)}</p>`);
   if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, soigne et immunise contre les statuts.</p>`);

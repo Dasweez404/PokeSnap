@@ -75,11 +75,11 @@ class Game {
     const ab = this.ability(c);
     if (ab.self && !this.muted(c)) {
       const k = 's' + c.u;
-      if (!this.busy.has(k)) { this.busy.add(k); try { v += ab.self(this, c, CARDS[c.id].n); } finally { this.busy.delete(k); } }
+      if (!this.busy.has(k)) { this.busy.add(k); try { v += ab.self(this, c); } finally { this.busy.delete(k); } }
     }
     for (const src of this.board(0).concat(this.board(1))) {
       const a = this.ability(src);
-      if (a.aura && src !== c && !this.muted(src)) v += a.aura(this, src, c, CARDS[src.id].n);
+      if (a.aura && src !== c && !this.muted(src)) v += a.aura(this, src, c);
     }
     return v;
   }
@@ -124,7 +124,7 @@ class Game {
     c.lane = i; this.side(p, i).push(c);
     return true;
   }
-  protected(c) { return c.lane >= 0 && this.side(c.p, c.lane).some(x => this.ability(x).protect && !this.muted(x)); }
+  protected(c) { if (this.ability(c).anchor && !this.muted(c)) return true; return c.lane >= 0 && this.side(c.p, c.lane).some(x => this.ability(x).protect && !this.muted(x)); }
   push(c) {
     if (!c || c.lane < 0 || this.protected(c)) return false;
     const to = this.pick(this.otherLanes(c.lane).filter(i => !this.full(c.p, i)));
@@ -143,7 +143,7 @@ class Game {
     const ab = this.ability(c);
     c.st = {};
     c.mega = null;
-    if (ab.ko) ab.ko(this, c, CARDS[c.id].n);
+    if (ab.ko) ab.ko(this, c);
     return true;
   }
   canPlay(p, c, i, pending = 0) {
@@ -195,7 +195,7 @@ class Game {
     const l = this.loc(i);
     if (l?.enter) l.enter(this, c, i);
     const ab = this.ability(c);
-    if (ab.arrive && c.lane >= 0 && !this.muted(c)) ab.arrive(this, c, CARDS[c.id].n);
+    if (ab.arrive && c.lane >= 0 && !this.muted(c)) ab.arrive(this, c);
     return true;
   }
   endTurn(plans, order = this.order()) {
@@ -207,7 +207,7 @@ class Game {
     }
     for (const p of order) for (const c of this.board(p).slice()) {
       const ab = this.ability(c);
-      if (ab.end && c.lane >= 0 && !this.muted(c)) ab.end(this, c, CARDS[c.id].n);
+      if (ab.end && c.lane >= 0 && !this.muted(c)) ab.end(this, c);
     }
     for (let i = 0; i < 3; i++) this.loc(i)?.end?.(this, i);
     for (const c of this.board(0).concat(this.board(1))) {

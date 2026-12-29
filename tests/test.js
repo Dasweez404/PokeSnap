@@ -1,6 +1,6 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'rules', 'engine', 'bot']) require(`../js/${f}.js`);
+for (const f of ['data', 'specs', 'talents', 'rules', 'engine', 'bot']) require(`../js/${f}.js`);
 const {CARDS, LOCS, Game, Bot} = PT;
 const DECK = 12;
 let seed = 7;
@@ -9,7 +9,7 @@ const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
 assert.strictEqual(Object.keys(CARDS).length, DEX.length);
 for (const c of Object.values(CARDS)) {
   assert(c.cost >= 1 && c.cost <= 6 && c.power >= 0, c.name);
-  assert(!/undefined|NaN/.test(PT.textOf(c.id)), c.name);
+  assert(!/undefined|NaN/.test(JSON.stringify(PT.textOf(c.id))), c.name);
 }
 for (let i = 0; i < 200; i++) assert.strictEqual(new Set(Bot.buildDeck(rnd)).size, DECK);
 

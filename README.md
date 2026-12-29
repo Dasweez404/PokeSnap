@@ -12,7 +12,7 @@ Ouvrir `index.html` (ou publier le dépôt avec GitHub Pages). Une connexion est
 Sont incluses les espèces sans évolution suivante (chaque branche compte) ainsi que tous les légendaires et fabuleux.
 
 - **Coût** : selon le total des stats de base (1 à 6).
-- **Talent** : selon le type et le profil de stats (attaquant, défenseur, rapide). Une trentaine de Pokémon ont un talent signature.
+- **Effet** : un par Pokémon dans `js/specs.js`, inspiré de ses types, de ses talents officiels et de son comportement. Le texte affiché est généré depuis la même ligne que l'effet. Les PC sont réduits selon la force de l'effet.
 - **Formes** : Froussardine, Exagide, Darumacho, Morpeko, Mimiqui, Palafin, Zygarde… changent selon une condition.
 - **Méga-Évolution** : une par partie.
 
@@ -20,7 +20,9 @@ Sont incluses les espèces sans évolution suivante (chaque branche compte) ains
 
 | Fichier | Rôle |
 | --- | --- |
-| `js/rules.js` | talents, formes, lieux, coûts et PC |
+| `js/specs.js` | l'effet de chaque Pokémon : `id\|nom\|description` |
+| `js/talents.js` | interprète ces descriptions et écrit leur texte |
+| `js/rules.js` | formes, lieux, coûts et PC |
 | `js/engine.js` | déroulement d'une partie |
 | `js/bot.js` | adversaire et decks aléatoires |
 | `js/ui.js`, `css/style.css` | interface |
