@@ -155,10 +155,9 @@ function screen(html) {
   if (game?.s.over) online ? duel.leave() : mode === 'normal' && store.del('save');     // partie finie et quittée : plus rien à reprendre
   run++; game = null; online = waiting = false; mode = 'normal'; hidePeek(); overlays();
   document.body.classList.remove('ingame');
-  app.innerHTML = html;
-  scrollTo(0, 0);
+  Juice.swap(app, html, leaving);
+  scrollTo({top:0, behavior:'instant'});
   if (leaving) wipe();
-  app.animate([{opacity:0, transform:'translateY(18px)'}, {opacity:1, transform:'none'}], {duration:FX.ms(320), easing:'ease-out'});
 }
 
 // ---------- sauvegarde : rien ne se perd quand on recharge la page ----------
@@ -1219,7 +1218,7 @@ document.addEventListener('click', e => {
   const d = t.dataset;
   if (t.id === 'theme') {
     const dark = document.documentElement.dataset.theme !== 'dark';
-    document.documentElement.dataset.theme = dark ? 'dark' : '';
+    Juice.theme(t, () => document.documentElement.dataset.theme = dark ? 'dark' : '');
     return store.set('dark', dark);
   }
   if (t.id === 'mute' || d.go === 'mute') return toggleMute();

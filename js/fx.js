@@ -199,6 +199,8 @@ function tone(freq, {to = freq, dur = .12, type = 'triangle', gain = .12, delay 
   } catch { /* pas d'audio */ }
 }
 const SOUNDS = {
+  tap:() => tone(640, {to:420, dur:.045, type:'sine', gain:.09}),
+  swish:() => tone(240, {to:720, dur:.12, type:'sine', gain:.05}),
   pick:() => tone(520, {to:760, dur:.07}),
   drop:() => { tone(220, {to:90, dur:.16, type:'sine', gain:.25}); tone(900, {to:500, dur:.05, gain:.06}); },
   no:() => tone(160, {to:110, dur:.18, type:'square', gain:.07}),
