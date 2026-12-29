@@ -41,7 +41,7 @@ let menu;
 // Pleine illustration : un paysage du type remplit la carte, le Pokémon se détache devant.
 const look = id => store.get('looks', {})[id] || 0;       // variante choisie, carte par carte
 const deco = (id, v = look(id)) => Scenes.backdrop(CARDS[id].types, colors(id), id, v);
-const fullCls = id => store.get('full', true) ? `full ${deco(id)} ` : '';
+const fullCls = id => store.get('full', false) ? `full ${deco(id)} ` : '';
 function setLook(id, v) {
   store.set('looks', {...store.get('looks', {}), [id]:v});
   for (const n of document.querySelectorAll(`[data-mon="${id}"]`)) n.className = n.className.replace(/\bdeco-\S+/, deco(id, v));
@@ -95,7 +95,7 @@ function details(id, opts = {}) {
   if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, retire les statuts et immunise contre eux.</p>`);
   const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
   const [prev, next] = opts.nav || [];
-  const looks = !store.get('full', true) ? '' : `<div class="looks" role="group" aria-label="Variante de la carte">${Scenes.LOOKS.map((name, i) =>
+  const looks = !store.get('full', false) ? '' : `<div class="looks" role="group" aria-label="Variante de la carte">${Scenes.LOOKS.map((name, i) =>
     `<button class="${deco(id, i)}" data-look="${i}" data-card="${id}" aria-pressed="${i === look(id)}"><i></i>${name}</button>`).join('')}</div>`;
   sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
     <div class="dbody"><div class="stage card-art ${fullCls(id)}${d.legend ? 'legend' : ''}" data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>

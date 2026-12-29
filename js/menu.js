@@ -147,7 +147,7 @@ PT.Menu = ui => {
       <div class="opt"><b>Vibrations</b>${choice('novib', FX.novib, [[false, 'Oui'], [true, 'Non']])}</div>
       <div class="opt"><b>Vitesse des animations</b>${choice('speed', FX.speed, [[1, 'Normale'], [2.2, 'Rapide'], [3.2, 'Éclair']])}</div>
       <div class="opt"><b>Niveau du bot</b>${choice('diff', store.get('diff', 'auto'), [['auto', 'Celui du dresseur'], ['facile', 'Facile'], ['normal', 'Normal'], ['expert', 'Expert']])}</div>
-      <div class="opt"><b>Activer le full art</b>${choice('full', store.get('full', true), [[true, 'Oui'], [false, 'Non']])}</div>
+      <div class="opt"><b>Activer le full art</b>${choice('full', store.get('full', false), [[true, 'Oui'], [false, 'Non']])}</div>
       <div class="opt"><b>Effets visuels</b>${choice('low', FX.low, [[false, 'Complets'], [true, 'Légers']])}</div>
       <div class="opt"><b>Gyroscope (les cartes suivent le téléphone)</b>${choice('gyro', FX.gyro, [[true, 'Oui'], [false, 'Non']])}</div>
       <div class="opt"><b>Thème</b>${choice('dark', document.documentElement.dataset.theme === 'dark', [[false, 'Clair'], [true, 'Sombre']])}</div>
