@@ -64,13 +64,15 @@ function setLook(id, v) {
   FX.sound('pick');
 }
 const ICONS = {1:'⭐',2:'🥊',3:'🪶',4:'🧪',5:'⛰️',6:'🪨',7:'🐛',8:'👻',9:'⚙️',10:'🔥',11:'💧',12:'🌿',13:'⚡',14:'🔮',15:'❄️',16:'🐉',17:'🌑',18:'✨'};
-const typeTags = id => CARDS[id].types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${ICONS[t]} ${TYPES[t][0]}</span>`).join('');
+const tagsFor = types => types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${ICONS[t]} ${TYPES[t][0]}</span>`).join('');
+const typeTags = id => tagsFor(CARDS[id].types);
+const calledBy = c => `<p>Invoqué par ${esc(CARDS[c.id].name)}. Aucun talent.</p>`;
 const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'Énergie', stack:'Cumul', time:'Événement', rule:'Règle'};
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${ownCls(id, pid)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
-    <em></em><div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, d.power)}">${pow}</b>
+    <em></em><div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, o.base ?? d.power)}">${pow}</b>
     <i></i><span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
 }
 const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
@@ -199,23 +201,24 @@ function cardNode(c) {
 }
 // Met à jour le contenu d'une carte et renvoie ce qui a changé.
 function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
-  const form = c.lane >= 0 ? g.formOf(c) : null, m = c.mega || mega, pid = m?.pid || form?.pid || c.id;
-  const power = c.lane >= 0 ? g.power(c) : CARDS[c.id].power + c.mod;
+  const d = g.card(c), form = c.lane >= 0 ? g.formOf(c) : null, m = c.mega || mega, pid = m?.pid || form?.pid || d.pid || c.id;
+  const power = c.lane >= 0 ? g.power(c) : d.power + c.mod;
   const status = Object.keys(STATUS).filter(k => c.st[k]).join(' ');
   const before = n._ || {power, pid, status};
   n._ = {power, pid, status};
-  n.className = `card ${fullCls(c.id)}${ownCls(c.id, pid)}${cls}${CARDS[c.id].legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
+  n.className = `card ${fullCls(c.id)}${ownCls(c.id, pid)}${cls}${d.legend ? ' legend' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
   const img = n.querySelector('img');
   const src = artOf(c.id, pid);
   if (img.getAttribute('src') !== src) { img.src = src; n.style.setProperty('--art', `url(${ART(pid)})`); }
   img.dataset.pid = pid;
   img.loading = 'eager';
-  n.querySelector('.cost').textContent = cost ?? CARDS[c.id].cost;
+  n.querySelector('.cost').textContent = cost ?? d.cost;
   const p = n.querySelector('.pow');
   p.textContent = power;
-  p.className = 'pow ' + trend(power, CARDS[c.id].power);
+  p.className = 'pow ' + trend(power, d.power);
   n.querySelector('i').innerHTML = badges(c.st);
-  n.querySelector('span strong').textContent = m?.name || CARDS[c.id].name;
+  n.querySelector('span strong').textContent = m?.name || d.name;
+  n.querySelector('span small').textContent = c.tok ? 'Invoqué' : A[c.id].name;
   if (downs.has(c.u)) n.classList.add('facedown');
   const gained = status.split(' ').filter(x => x && !before.status.includes(x));
   return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null, status:gained[0] || (before.status && !status ? 'heal' : null)};
@@ -260,7 +263,7 @@ function draw(g, ev = {}) {
   for (let i = 0; i < 3; i++) for (const p of [0,1]) for (const c of g.side(p, i)) {
     const n = cardNode(c);
     const picked = megaPick?.u === c.u;
-    changes.push({c, n, ...paint(n, g, c, {cls:p ? 'foecard' : picked ? 'staged' : megaMode && CARDS[c.id].megas.length ? 'megable' : '', mega:picked ? CARDS[c.id].megas[megaPick.i] : null})});
+    changes.push({c, n, ...paint(n, g, c, {cls:p ? 'foecard' : picked ? 'staged' : megaMode && g.card(c).megas.length ? 'megable' : '', mega:picked ? CARDS[c.id].megas[megaPick.i] : null})});
     lanes[i][p].push(n);
   }
   for (const m of foeStaged) {          // cartes adverses posées, pas encore retournées
@@ -274,7 +277,7 @@ function draw(g, ev = {}) {
     const move = staged.find(m => m.u === c.u), n = cardNode(c);   // reste posée jusqu'à sa révélation
     const mega = move && megaPick?.u === c.u ? CARDS[c.id].megas[megaPick.i] : null;
     const oldCost = n.dataset.was;
-    const diff = paint(n, g, c, {cost:g.cost(c), mega, cls:move ? 'staged' + (megaMode && CARDS[c.id].megas.length ? ' megable' : '')
+    const diff = paint(n, g, c, {cost:g.cost(c), mega, cls:move ? 'staged' + (megaMode && g.card(c).megas.length ? ' megable' : '')
       : 'inhand' + (selected === c.u ? ' sel' : '') + (planning && g.cost(c) > energyLeft() ? ' dim' : planning && !s.over ? ' ready' : '')});
     if (!move && n.isConnected) changes.push({c, n, ...diff, cheaper:oldCost !== undefined && g.cost(c) < +oldCost});
     n.dataset.was = g.cost(c);
@@ -322,7 +325,7 @@ function draw(g, ev = {}) {
   energy(s.players[0].energy, left);
   $('#hint').textContent = s.over ? 'Partie terminée' : waiting ? `En attente de ${foe.name}…` : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : 'Glissez une carte sous un lieu';
   const me = s.players[0], mb = $('#megabtn'), eb = $('#endbtn');
-  const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => CARDS[c.id].megas.length);
+  const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => g.card(c).megas.length);
   mb.textContent = me.mega ? 'Méga utilisée' : megaPick ? 'Annuler' : 'Méga';
   mb.disabled = !planning || !canMega || s.over;
   mb.classList.toggle('on', megaMode); mb.classList.toggle('pulse', planning && canMega && !megaPick && !s.over);
@@ -1011,8 +1014,8 @@ function unstage(u) {
 }
 function chooseMega(u) {
   const c = handCard(u) || game.board(0).find(x => x.u === u);
-  const megas = CARDS[c.id].megas;
-  if (!megas.length) return refuse(`${CARDS[c.id].name} n'a pas de Méga-Évolution.`, nodes.get(u));
+  const megas = game.card(c).megas;
+  if (!megas.length) return refuse(`${game.name(c)} n'a pas de Méga-Évolution.`, nodes.get(u));
   megaMode = false;
   const pick = i => { megaPick = {u, i}; FX.sound('up'); draw(game); const at = FX.center(nodes.get(u)); FX.ring(at.x, at.y, '#ffd84d', at.w * 1.5); FX.burst(at.x, at.y, '#ffd84d', 18); };
   if (megas.length === 1) return pick(0);
@@ -1022,6 +1025,8 @@ function chooseMega(u) {
 function inspect(u, buttons) {
   const g = view, c = g.board(0).concat(g.board(1), g.s.players[0].hand).find(x => x.u === u);
   if (!c) return;
+  if (c.tok) return sheet(`<div class="dh"><h2>${esc(g.name(c))}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
+    <div class="dbody"><div>${tagsFor(g.typesOf(c))}</div><p><b>${g.power(c)} PC</b></p>${calledBy(c)}${statusLines(c)}</div>`, 'drawer');
   const f = c.lane >= 0 ? g.formOf(c) : null;
   details(c.id, {card:{power:c.lane >= 0 ? g.power(c) : CARDS[c.id].power + c.mod, pid:c.mega?.pid || f?.pid, name:c.mega?.name},
     buttons, extra:statusLines(c) + (f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : '')});
@@ -1053,11 +1058,12 @@ function showPeek(target) {
     const u = +target.dataset.u, c = u && game && view.board(0).concat(view.board(1), view.s.players[0].hand).find(x => x.u === u);
     const id = c ? c.id : +(target.dataset.id || target.dataset.rm || target.dataset.peek);
     if (!id || target.classList.contains('facedown')) return;
-    const d = CARDS[id], form = c && c.lane >= 0 ? view.formOf(c) : null;
+    const d = c ? view.card(c) : CARDS[id], form = c && c.lane >= 0 ? view.formOf(c) : null;
     const power = !c ? d.power : c.lane >= 0 ? view.power(c) : d.power + c.mod;
     const diff = power - d.power;
-    html = cardHTML(id, {power, pid:c?.mega?.pid || form?.pid, name:c?.mega?.name}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${typeTags(id)}</div>
-      <h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}${statusLines(c)}
+    const art = c?.tok ? {pid:d.pid, name:d.name, base:d.power, cost:d.cost} : {pid:c?.mega?.pid || form?.pid, name:c?.mega?.name};
+    html = cardHTML(id, {power, ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
+      ${c?.tok ? calledBy(c) : `<h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}`}${statusLines(c)}
       ${form ? `<p><b>Forme ${esc(form.name)}</b> active</p>` : d.form ? `<p><b>Forme :</b> ${esc(d.form.text)}</p>` : ''}
       ${diff ? `<p class="${diff > 0 ? 'good' : 'bad'}">${diff > 0 ? '+' : ''}${diff} PC en ce moment</p>` : ''}</div>`;
   }

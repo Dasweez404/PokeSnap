@@ -32,7 +32,7 @@ function evaluate(g, p) {
   for (let t = g.s.turn; t <= PT.TURNS; t++) coming += t;
   let points = 0;
   // PC que les talents « à répétition » devraient encore ajouter
-  const later = (q, i) => left ? g.side(q, i).reduce((s, c) => s + CARDS[c.id].growth, 0) * left * .7 : 0;
+  const later = (q, i) => left ? g.side(q, i).reduce((s, c) => s + g.card(c).growth, 0) * left * .7 : 0;
   const pr = [0,1,2].map(i => {
     const sense = g.sense(i), raw = g.total(p, i) - g.total(1 - p, i) + later(p, i) - later(1 - p, i), diff = raw * sense;
     points += raw;
@@ -52,7 +52,7 @@ function megaOptions(g, p, plays) {
   const later = g.s.turn < PT.TURNS;
   const cards = g.board(p).concat(plays.map(m => g.s.players[p].hand.find(c => c.u === m.u)));
   const opts = [null];
-  for (const c of cards) CARDS[c.id].megas.forEach((_, i) => opts.push({u:c.u, i, keepCost:later ? (6 - g.s.turn) * 1.5 : 0}));
+  for (const c of cards) g.card(c).megas.forEach((_, i) => opts.push({u:c.u, i, keepCost:later ? (6 - g.s.turn) * 1.5 : 0}));
   return opts;
 }
 

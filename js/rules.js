@@ -128,7 +128,7 @@ region = 'Kalos';
 loc('Illumis', '🗼', 'reveal', '#e0b13c', 'La carte la plus chère de chaque main coûte 2 de moins.',
   {reveal:g => both(p => g.cheapen(g.s.players[p].hand.slice().sort((a,b) => g.cost(b) - g.cost(a))[0], 2))});
 loc('Tour Maîtrise', '🧬', 'cont', '#b5548f', 'Les Pokémon capables de Méga-Évoluer ont +3 PC ici.',
-  {power:(g,c) => CARDS[c.id].megas.length ? 3 : 0});
+  {power:(g,c) => g.card(c).megas.length ? 3 : 0});
 loc('Grotte Coda', '🪨', 'rule', T[6][1], 'Le 2e Pokémon d\'un camp fait un éboulis : -3 PC au plus faible adverse.',
   {enter:(g,c,i) => { if (g.side(c.p, i).length === 2) g.boost(g.weakest(g.foesHere(c)), -3); }});
 loc('Château de Combat', '🏰', 'goal', '#c2465a', 'Finissez 2 tours en tête ici : piochez 2 cartes.',
@@ -201,5 +201,5 @@ rank.forEach(([id, name, types, bst, gen, legend], i) => {
 });
 const textOf = id => Talents.describe(A[id]);
 
-globalThis.PT = {TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, CASTFORM, textOf, FORMS};
+globalThis.PT = {TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, CASTFORM, textOf, FORMS, TOKENS:Talents.TOKENS};
 })();

@@ -97,7 +97,24 @@ const loss = (n, k) => k === 'moi' ? `perd ${n} PC` : `-${n} PC ${TARGET[k][0]}`
 const cards = n => n > 1 ? `${n} cartes` : 'une carte';
 const each = l => l.filter(Boolean);
 
-// ---- actions : texte(n, cible), effet(g, c, cibles, n), valeur(n, poids, cible) ----
+// ---- invocations ----
+// Alliés invoqués qui ne sont pas des cartes de la collection : sans talent, coût 1.
+const TOKENS = {
+  apitrini:{pid:415, name:'Apitrini', types:[7,3], power:1},
+  nidoran:{pid:29, name:'Nidoran♀', types:[4], power:2},
+  soldat:{pid:870, name:'Soldat', types:[2], power:1},
+};
+for (const t of Object.values(TOKENS)) Object.assign(t, {cost:1, megas:[], form:null, growth:0, legend:false});
+// ce que chaque invocation fait venir, et où (« ici » ou « ailleurs »)
+const SUMMON = {
+  apitrini:{text:'invoque deux Apitrini (1 PC), ici et dans un autre lieu', value:2.5, who:() => ({tok:'apitrini'}), spots:['ici', 'ailleurs']},
+  nidoran:{text:'invoque un Nidoran♀ (2 PC) ici', value:2.2, who:() => ({tok:'nidoran'}), spots:['ici']},
+  soldats:{text:'invoque deux soldats (1 PC) ici', value:2.5, who:() => ({tok:'soldat'}), spots:['ici', 'ici']},
+  nigirigon:{text:'invoque un Nigirigon ici', value:3, who:() => ({id:978}), spots:['ici']},
+  titans:{text:'invoque Regirock, Regice ou Registeel dans un autre lieu', value:6, who:g => ({id:g.pick([377, 378, 379])}), spots:['ailleurs']},
+};
+
+// ---- actions : texte(n, cible), effet(g, c, cibles, n, cible), valeur(n, poids, cible) ----
 const VERB = {
   '+':{text:gain, run:(g,c,l,n) => each(l).forEach(x => g.boost(x, n)), value:(n,w) => n * w},
   '-':{text:loss, run:(g,c,l,n) => each(l).forEach(x => g.boost(x, -n)), value:(n,w,k) => k === 'moi' ? -n : k === 'tous' || k === '*a' ? -n * w * .5 : n * w},
@@ -136,7 +153,7 @@ const VERB = {
     run:(g,c) => { const to = g.pick(g.otherLanes(laneOf(c)).filter(i => !g.full(c.p, i))); if (c.fl.split || to === null) return;
       const x = g.make(c.id, c.p); c.fl.split = x.fl.split = 1; x.mod = c.mod; g.place(x, c.p, to); }},
   dupe:{text:() => 'copie dans votre main l\'adversaire le plus fort ici', self:true, value:() => 2.5,
-    run:(g,c) => { const x = g.strongest(foes(g,c)); if (x) g.give(c.p, x.id); }},
+    run:(g,c) => { const x = g.strongest(foes(g,c).filter(f => !f.tok)); if (x) g.give(c.p, x.id); }},
   defausse:{text:n => `défaussez ${cards(n)} au hasard`, self:true, value:n => -1.8 * n,
     run:(g,c,l,n) => { for (let i = 0; i < n; i++) { const x = g.pick(g.s.players[c.p].hand); if (x) g.discard(x); } }},
   jette:{text:() => 'défaussez votre carte la plus chère', self:true, value:() => -2.2,
@@ -145,6 +162,12 @@ const VERB = {
   energie:{text:n => `+${n} Énergie au prochain tour`, self:true, value:n => 1.7 * n, run:(g,c,l,n) => g.addEnergy(c.p, n)},
   rabais:{text:n => `la carte la plus chère de votre main coûte ${n} de moins`, self:true, value:n => 1.3 * n,
     run:(g,c,l,n) => g.cheapen(g.s.players[c.p].hand.slice().sort((a,b) => g.cost(b) - g.cost(a))[0], n)},
+  invoque:{text:(n,k) => SUMMON[k].text, self:true, value:(n,w,k) => SUMMON[k].value,
+    run:(g,c,l,n,k) => { const here = laneOf(c); if (here < 0) return;
+      for (const spot of SUMMON[k].spots) {
+        const lane = spot === 'ici' ? here : g.pick(g.otherLanes(here).filter(i => !g.full(c.p, i)));
+        g.summon(c, SUMMON[k].who(g), lane);
+      } }},
   rejoue:{text:() => 'rejoue l\'effet d\'Arrivée d\'un de vos alliés ici', self:true, value:() => 2.2,
     run:(g,c) => { const x = mates(g,c).find(y => g.ability(y).arrive && !g.ability(y).copycat); if (x) g.ability(x).arrive(g, x); }},
 };
@@ -189,7 +212,7 @@ function parse(clause) {
   if (!WHEN[when]) fail('quand');
   if (cond && !COND[cond]) fail('condition');
   if (q.per && !PER[q.per]) fail('par');
-  if (!TARGET[target]) fail('cible');
+  if (q.verb === 'invoque' ? !SUMMON[target] : !TARGET[target]) fail('cible');
   if (!VERB[q.verb] && !FLAGS[q.verb]) fail('verbe');
   if (FLAGS[q.verb] && (when !== 'T' || cond || q.per)) fail('propriété permanente');
   if (when === 'T' && !FLAGS[q.verb]) {
@@ -204,7 +227,7 @@ function parse(clause) {
 
 const amount = (g,c,q) => q.per ? q.n * PER[q.per][1](g,c) : q.n;
 const holds = (g,c,q) => !q.cond || (c.lane >= 0 || q.when === 'D' || q.when === 'X' || q.when === 'H') && COND[q.cond][1](g,c);
-const act = (g,c,q,x) => { const v = VERB[q.verb]; v.run(g, c, v.self ? [] : TARGET[q.target][1](g,c,x).filter(Boolean), amount(g,c,q)); };
+const act = (g,c,q,x) => { const v = VERB[q.verb]; v.run(g, c, v.self ? [] : TARGET[q.target][1](g,c,x).filter(Boolean), amount(g,c,q), q.target); };
 
 function compile(name, spec) {
   const list = spec.split(';').map(parse);
@@ -256,7 +279,7 @@ function describe(ab) {
 function worth(ab) {
   return ab.list.reduce((s, q) => {
     if (FLAGS[q.verb]) return s + FLAGS[q.verb][2];
-    const w = TARGET[q.target][2];
+    const w = TARGET[q.target]?.[2];
     let v = VERB[q.verb].value(q.n * (q.per ? PER[q.per][2] : 1), w, q.target) * WHEN[q.when][3];
     if (q.cond) v *= COND[q.cond][2];
     return s + v;
@@ -268,11 +291,11 @@ function growth(ab) {
   const rate = {F:1, P:.6, E:.5, M:.2};
   return ab.list.reduce((s, q) => {
     if (!rate[q.when]) return s;
-    let v = VERB[q.verb].value(q.n * (q.per ? PER[q.per][2] : 1), TARGET[q.target][2], q.target) * rate[q.when];
+    let v = VERB[q.verb].value(q.n * (q.per ? PER[q.per][2] : 1), TARGET[q.target]?.[2], q.target) * rate[q.when];
     if (q.cond) v *= COND[q.cond][2];
     return s + v;
   }, 0);
 }
 
-globalThis.Talents = {compile, describe, worth, growth, TYPE, WHEN};
+globalThis.Talents = {compile, describe, worth, growth, TYPE, WHEN, TOKENS};
 })();

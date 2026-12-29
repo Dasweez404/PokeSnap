@@ -1,7 +1,8 @@
 // Moteur : l'état est un objet JSON pur, donc facile à cloner pour le bot.
 (() => {
 'use strict';
-const {CARDS, LOCS, A, STRONG, CASTFORM} = PT;
+const {CARDS, LOCS, A, STRONG, CASTFORM, TOKENS} = PT;
+const PLAIN = {name:'', list:[]};   // talent d'un invoqué : aucun
 const HAND_MAX = 7, TURNS = 6, MEGA_BONUS = 4;
 // Les PC ne sont pas des points de vie : ils montent et descendent (même sous zéro).
 // Seuls les effets qui le disent détruisent une carte.
@@ -36,11 +37,12 @@ class Game {
   // journal de la partie : texte, camp concerné (s'il y en a un), tour
   // `other` : ce que l'adversaire du camp `p` lit à la place (ce qui doit lui rester caché)
   say(t, p, other) { this.s.log.push({t, p, n:this.s.turn, ...(other && {other})}); }
-  card(c) { return CARDS[c.id]; }
-  name(c) { return c.mega ? c.mega.name : CARDS[c.id].name; }
-  typesOf(c) { return CARDS[c.id].types; }
-  ability(c) { return A[CARDS[c.id].key]; }
-  cost(c) { return Math.max(0, CARDS[c.id].cost - c.off); }
+  // un invoqué (`tok`) garde le numéro de celui qui l'a appelé, mais a sa propre fiche
+  card(c) { return c.tok ? TOKENS[c.tok] : CARDS[c.id]; }
+  name(c) { return c.mega ? c.mega.name : this.card(c).name; }
+  typesOf(c) { return this.card(c).types; }
+  ability(c) { return c.tok ? PLAIN : A[CARDS[c.id].key]; }
+  cost(c) { return Math.max(0, this.card(c).cost - c.off); }
   weakTo(c, atk) { return atk.some(a => (STRONG[a] || []).some(t => this.typesOf(c).includes(t))); }
   loc(i) { return this.s.lanes[i].open ? LOCS[this.s.lanes[i].loc] : null; }
   cap(i) { return this.loc(i)?.cap ?? 4; }
@@ -61,7 +63,7 @@ class Game {
   // un talent est éteint par le lieu, par le sommeil ou par un « silence » adverse
   muted(c) { return this.dormant(c) || (c.lane >= 0 && this.side(1 - c.p, c.lane).some(x => this.ability(x).silence && !this.dormant(x))); }
   formOf(c) {
-    const d = CARDS[c.id];
+    const d = this.card(c);
     if (c.lane < 0 || c.mega) return null;
     if (c.id === 351) {
       const w = CASTFORM[this.loc(c.lane)?.weather];
@@ -76,7 +78,7 @@ class Game {
   }
   // PC sans les effets qui dépendent du score du lieu (évite la récursion)
   power(c) {
-    let v = CARDS[c.id].power + c.mod + (c.mega ? MEGA_BONUS : 0);
+    let v = this.card(c).power + c.mod + (c.mega ? MEGA_BONUS : 0);
     if (c.lane < 0) return v;
     const form = this.formOf(c);
     if (form) v += form.bonus;
@@ -149,6 +151,15 @@ class Game {
     pl.disc = pl.disc.filter(x => x !== c);
     c.lane = i; this.side(p, i).push(c);
     return true;
+  }
+  // Invocation : un allié arrive sans être joué (ni effet d'Arrivée, ni Renfort)
+  summon(src, who, lane) {
+    if (lane === null || lane === undefined || this.full(src.p, lane)) return null;
+    const x = this.make(who.id ?? src.id, src.p);
+    if (who.tok) x.tok = who.tok;
+    this.place(x, src.p, lane);
+    this.say(`${this.name(x)} répond à l'appel de ${this.name(src)}.`, src.p);
+    return x;
   }
   protected(c) { if (this.ability(c).anchor && !this.muted(c)) return true; return c.lane >= 0 && this.side(c.p, c.lane).some(x => this.ability(x).protect && !this.muted(x)); }
   stuck(c) { return this.protected(c); }
@@ -257,7 +268,7 @@ class Game {
   megaEvolve(p, m) {
     const pl = this.s.players[p];
     const c = m && !pl.mega && this.board(p).find(x => x.u === m.u);
-    const form = c && CARDS[c.id].megas[m.i || 0];
+    const form = c && this.card(c).megas[m.i || 0];
     if (!form) return false;
     pl.mega = true;
     this.cure(c);

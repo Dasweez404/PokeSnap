@@ -59,6 +59,18 @@ ids.forEach((id, n) => {
   assert(new Set(all).size === all.length, 'carte en double : ' + CARDS[id].name);
 });
 
+// invocations : chacun fait venir ce qu'il annonce, un invoqué n'a pas de talent et ne se copie pas en main
+for (const [id, names] of [[31, ['Nidoran♀']], [416, ['Apitrini', 'Apitrini']], [870, ['Soldat', 'Soldat']], [977, ['Nigirigon']], [486, null]]) {
+  const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], id);
+  g.s.lanes.forEach(l => { l.open = true; l.loc = LOCS.findIndex(x => x.name === 'Bourg Palette'); l.cards = [[], []]; });
+  const c = g.make(id, 0); g.s.players[0].hand.push(c); g.s.players[0].energy = 9;
+  g.playCard(0, c.u, 1);
+  const called = g.board(0).filter(x => x !== c);
+  if (names) assert.deepStrictEqual(called.map(x => g.name(x)), names, CARDS[id].name);
+  else assert(called.length === 1 && ['Regirock', 'Regice', 'Registeel'].includes(g.name(called[0])) && called[0].lane !== 1, 'titan ailleurs');
+  for (const x of called.filter(x => x.tok)) assert(!g.ability(x).list.length && g.cost(x) === 1 && Number.isFinite(g.power(x)), 'invoqué sans talent');
+}
+
 // parties complètes : bot expert contre coups aléatoires
 const N = +process.argv[2] || 100;
 let wins = 0, draws = 0, ms = 0, turns = 0, megas = 0;

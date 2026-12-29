@@ -11,7 +11,7 @@ globalThis.SPECS = `
 24|Intimidation|A -1 *f
 26|Paratonnerre|A -2 F;A energie1 ?Ele
 28|Roulé-Épines|R -2 *f
-31|Instinct Maternel|T +1 *a;A soin *a
+31|Instinct Maternel|A invoque nidoran;T +1 *a
 34|Coup de Queue|A -3 F;A souffle f
 36|Garde Magik|T garde;A +1 M
 38|Sécheresse|A brule F;A +1 A:Feu
@@ -198,7 +198,7 @@ globalThis.SPECS = `
 411|Bouclier Vivant|T bouclier
 413|Cape de Feuilles|T immu;H +1
 414|Nectar Nocturne|A +2 ail
-416|Ordre Royal|T +1 A:Ins;A +1 pe
+416|Ordre Royal|A invoque apitrini;T +1 A:Ins
 417|Ramassage|A pioche1;A energie1
 419|Nageoire Turbo|A rallie;A +1 A:Eau
 421|Don Floral|T +1 *a ?pair;F +1 a ?impair
@@ -246,7 +246,7 @@ globalThis.SPECS = `
 483|Maître du Temps|A rejoue;A rabais1;A energie1
 484|Maître de l'Espace|A souffle *f;A rallie;A +2 *a
 485|Cœur de Magma|A brule *f;T immu;R -3 *f
-486|Début Calme|T -8 moi ?tot;T immu;T solide
+486|Début Calme|A invoque titans;T -8 moi ?tot;T immu;T solide
 487|Monde Distorsion|T +2*det moi;A -2 Fp
 488|Danse Lunaire|A soin A;A +2 *a
 489|Prince de la Mer|A pioche1;A +1 A:Eau
@@ -462,7 +462,7 @@ globalThis.SPECS = `
 866|Mime Burlesque|A rejoue;A fige F
 867|Sarcophage Errant|A reset F;R echange F
 869|Nappage|T garde;A +1 M
-870|Phalange|T +2*al moi
+870|Phalange|A invoque soldats;T +2*al moi
 871|Oursin Électrique|T +1 *a:Ele;A energie1
 873|Écailles de Givre|A soin *a;A fige f
 874|Menhirs|O?trois +3 *a;T solide
@@ -529,7 +529,7 @@ globalThis.SPECS = `
 973|Danse de Collab|A rejoue;A +2 moi ?duo
 975|Avalanche|A -2 *f ?fort;T +3 moi ?fort
 976|Lame Flottante|A -4 F;A -2 moi
-977|Sieste du Patron|A dort moi;F +2 moi ?dort;A pioche1
+977|Sieste du Patron|A invoque nigirigon;A dort moi;F +2 moi ?dort
 978|Commandant|T +5 moi ?Eau;A pioche1
 979|Poing de Rage|T +2*det moi;R +3
 980|Boue Protectrice|T immu;A poison F
