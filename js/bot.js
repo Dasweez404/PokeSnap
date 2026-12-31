@@ -122,5 +122,26 @@ function buildDeck(rand = Math.random, {core = [], type = 0} = {}) {
   return deck;
 }
 
-PT.Bot = {plan, enumerate, evaluate, buildDeck};
+// Deck demandé par le joueur : un maximum de cartes du thème, en suivant la courbe tant que le thème le permet.
+function themeDeck(test, rand = Math.random, curve = {1:2, 2:3, 3:3, 4:2, 5:1, 6:1}) {
+  const all = Object.values(CARDS), themed = all.filter(test), deck = [];
+  const take = pool => {
+    const free = pool.filter(c => !deck.includes(c.id));
+    if (deck.length >= 12 || !free.length) return false;
+    deck.push(free[Math.floor(rand() * free.length)].id);
+    return true;
+  };
+  const byCurve = pool => {
+    for (const [cost, n] of Object.entries(curve))
+      for (let have = deck.filter(id => CARDS[id].cost === +cost).length; have < n; have++) if (!take(pool.filter(c => c.cost === +cost))) break;
+  };
+  take(themed.filter(c => c.megas.length && c.cost >= 3)); take(themed.filter(c => c.megas.length));   // deux méga du thème, s'il en a
+  byCurve(themed);
+  while (take(themed.filter(c => c.cost <= 3)) || take(themed));                                       // le thème avant la courbe
+  byCurve(all);
+  while (take(all));
+  return deck;
+}
+
+PT.Bot = {plan, enumerate, evaluate, buildDeck, themeDeck};
 })();

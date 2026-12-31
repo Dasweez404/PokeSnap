@@ -153,6 +153,10 @@ PT.Menu = ui => {
       <div class="opt"><b>Vibrations</b>${choice('novib', FX.novib, [[false, 'Oui'], [true, 'Non']])}</div>
       <div class="opt"><b>Vitesse des animations</b>${choice('speed', FX.speed, [[1, 'Normale'], [2.2, 'Rapide'], [3.2, 'Éclair']])}</div>
       <div class="opt"><b>Niveau du bot</b>${choice('diff', store.get('diff', 'auto'), [['auto', 'Celui du dresseur'], ['facile', 'Facile'], ['normal', 'Normal'], ['expert', 'Expert']])}</div>
+      <div class="opt zoomopt"><b>Zoom des Pokémon sur les cartes <output id="zoomv">${store.get('zoom', 100)} %</output></b>
+        <div class="zoomrow"><input type="range" id="zoom" min="80" max="180" step="5" value="${store.get('zoom', 100)}" aria-label="Zoom des Pokémon">
+          <div class="zoomdemo">${[6, 94, 143].map(id => cardHTML(id)).join('')}</div></div>
+        <small>Sans effet sur les full art ni sur tes images importées.</small></div>
       <div class="opt"><b>Activer le full art</b>${choice('full', store.get('full', false), [[true, 'Oui'], [false, 'Non']])}</div>
       <div class="opt"><b>Effets visuels</b>${choice('low', FX.low, [[false, 'Complets'], [true, 'Légers']])}</div>
       <div class="opt"><b>Gyroscope (les cartes suivent le téléphone)</b>${choice('gyro', FX.gyro, [[true, 'Oui'], [false, 'Non']])}</div>
@@ -160,6 +164,9 @@ PT.Menu = ui => {
       <button class="btn" data-go="resetstats">Remettre les statistiques à zéro</button>
       <p class="credit">Artworks des Pokémon : PokéAPI. Sprites des dresseurs : Pokémon Showdown, dont des dessins de ${Trainers.ARTISTS}.</p></div>`);
   }
+  // le zoom ne touche que l'artwork de base : le CSS écarte le full art et les images importées
+  const setZoom = percent => document.documentElement.style.setProperty('--zoom', percent / 100);
+  setZoom(store.get('zoom', 100));
   function setOption(key, val) {
     const v = val === 'true' ? true : val === 'false' ? false : isNaN(+val) ? val : +val;
     if (key === 'dark') document.documentElement.dataset.theme = v ? 'dark' : '';
@@ -226,7 +233,7 @@ PT.Menu = ui => {
       <div class="deckinfo"><div class="curve" title="Répartition des coûts">${curve.map((n, i) => `<span><i style="height:${n / top * 100}%"></i><small>${i + 1}</small></span>`).join('')}</div>
         <div class="nums"><b>${ids.length}/12</b><small>coût moyen ${avg}<br>${ids.filter(id => CARDS[id].megas.length).length} méga possibles</small></div>
         <button class="btn primary ${ids.length === SIZE ? 'pulse' : ''}" data-go="play" ${ids.length === SIZE ? '' : 'disabled'}>Jouer</button></div>
-      <div class="deckactions"><button data-go="complete" ${ids.length === SIZE ? 'disabled' : ''}>${icon('wand')} Compléter</button><button data-go="random">${icon('dice')} Aléatoire</button>
+      <div class="deckactions"><button class="auto" data-go="builder">${icon('wand')} Créer un deck auto</button><button data-go="complete" ${ids.length === SIZE ? 'disabled' : ''}>${icon('wand')} Compléter</button><button data-go="random">${icon('dice')} Aléatoire</button>
         <button data-go="rename">${icon('pencil')} Renommer</button><button data-go="clear">${icon('cross')} Vider</button>${decks.length > 1 ? `<button data-go="deletedeck" aria-label="Supprimer le deck">${icon('trash')}</button>` : ''}</div>`;
     $('#deckbar').querySelectorAll('[data-rm]').forEach((c, i) => {
       if (added === 'all' || +c.dataset.rm === added)
@@ -264,10 +271,10 @@ PT.Menu = ui => {
   }
   function toggle(id, from) {
     const d = deck();
-    if (d.ids.includes(id)) { d.ids = d.ids.filter(x => x !== id); save(); deckbar(); mark(); return FX.sound('pick'); }
+    if (d.ids.includes(id)) { d.ids = d.ids.filter(x => x !== id); delete d.auto; save(); deckbar(); mark(); return FX.sound('pick'); }
     if (d.ids.length >= SIZE) { FX.sound('no'); ui.toast('Deck complet : retirez d\'abord une carte.'); return; }
     const src = from && FX.center(from);
-    d.ids.push(id); save(); deckbar(); mark(); FX.sound('drop'); FX.buzz(15);
+    d.ids.push(id); delete d.auto; save(); deckbar(); mark(); FX.sound('drop'); FX.buzz(15);
     const slot = $(`#deckbar [data-rm="${id}"]`);
     if (!src || !slot) return;
     const to = FX.center(slot);             // la carte vole de la grille jusqu'à son emplacement
@@ -275,7 +282,39 @@ PT.Menu = ui => {
     setTimeout(() => { FX.ring(to.x, to.y, '#ffd84d', to.w); FX.burst(to.x, to.y, '#ffd84d', 10); }, FX.ms(330));
     if (d.ids.length === SIZE) setTimeout(() => { FX.sound('win'); ui.toast('Deck prêt !'); }, FX.ms(420));
   }
-  function setIds(ids, added) { deck().ids = valid(ids); save(); deckbar(added); mark(); }
+  function setIds(ids, added) { deck().ids = valid(ids); delete deck().auto; save(); deckbar(added); mark(); }
+
+  // ---------- deck tout fait, par style de jeu ou par type ----------
+  const when = key => c => A[c.id].list.some(q => q.when === key), plan = key => c => A[c.id].list.some(PLAN[key]);
+  const STYLES = {
+    destroy:['Destruction', 'Sacrifier, mordre, faire renaître', plan('destroy')],
+    discard:['Défausse', 'Jeter des cartes pour en profiter', plan('discard')],
+    move:['Déplacement', 'Changer de lieu au bon moment', plan('move')],
+    twice:['Doubler et rejouer', 'Multiplier les PC et les talents', plan('twice')],
+    later:['Deck renforcé', 'Préparer les prochaines cartes', plan('later')],
+    arrive:['Arrivées', 'Un effet dès la pose', when('A')],
+    ongoing:['Effets continus', 'Actifs tant qu\'ils restent', when('T')],
+    endturn:['Fins de tour', 'Grossir tour après tour', when('F')],
+    mega:['Méga-Évolutions', 'Que des candidats à la Méga', c => c.megas.length > 0],
+    swarm:['Nuée', 'Petits coûts, partout et vite', c => c.cost <= 3, {1:4, 2:4, 3:4}],
+    giants:['Colosses', 'Les grosses cartes en fin de partie', c => c.cost >= 4, {1:2, 2:2, 3:2, 4:3, 5:2, 6:1}],
+  };
+  const theme = key => /^t\d+$/.test(key) ? [TYPES[key.slice(1)][0], '', c => c.types.includes(+key.slice(1))] : STYLES[key];
+  function builder() {
+    sheet(`<div class="dh"><h2>Créer un deck</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
+      <div class="dbody"><h4>Par style de jeu</h4><div class="styles">${Object.entries(STYLES).map(([k, s]) => `<button data-auto="${k}"><b>${s[0]}</b><small>${s[1]}</small></button>`).join('')}</div>
+      <h4>Par type</h4><div class="chips">${Object.entries(TYPES).map(([k, t]) => `<button class="chip" style="--c:${t[1]}" data-auto="t${k}">${t[0]}</button>`).join('')}</div></div>`, 'drawer');
+  }
+  // un deck déjà rempli à la main n'est pas écrasé : on en ouvre un nouveau, tant qu'il reste de la place
+  function autoDeck(key) {
+    const [name, , test, curve] = theme(key);
+    if (deck().ids.length && !deck().auto && decks.length < MAX_DECKS) { decks.push({name:'Deck ' + (decks.length + 1), ids:[]}); active = decks.length - 1; }
+    const d = deck();
+    if (d.auto || /^(Mon deck|Deck \d+)$/.test(d.name)) d.name = name;
+    d.ids = valid(Bot.themeDeck(test, Math.random, curve)); d.auto = key;
+    save(); closeModal(); deckbar('all'); grid(); FX.sound('up');
+    ui.toast(`${name} : ${d.ids.filter(id => test(CARDS[id])).length} cartes sur 12 dans le thème`);
+  }
   function complete() {
     const ids = deck().ids.slice();
     for (let tries = 0; ids.length < SIZE && tries < 20; tries++)
@@ -298,6 +337,7 @@ PT.Menu = ui => {
       if (d.fcat) cat = d.fcat; else region = d.freg;
       document.querySelectorAll(`[data-${key}]`).forEach(b => b.classList.toggle('on', b === t)); foeGrid(); FX.sound('pick'); return true;
     }
+    if (d.auto) return autoDeck(d.auto), true;
     if (d.peek) return details(+d.peek), true;
     if (d.deck !== undefined) { active = +d.deck; save(); deckbar('all'); grid(); FX.sound('pick'); return true; }
     if (d.rm) return toggle(+d.rm), true;
@@ -316,7 +356,7 @@ PT.Menu = ui => {
       home, deck:collection, options, rules, profile:editProfile, foes,
       saveprofile:() => { keepName(); closeModal(); home(); },
       random:() => { setIds(Bot.buildDeck(), 'all'); FX.sound('up'); }, clear:() => setIds([]), complete, rename,
-      savename:() => { deck().name = $('#deckname').value.trim().slice(0, 18) || deck().name; save(); closeModal(); deckbar(); },
+      builder, savename:() => { deck().name = $('#deckname').value.trim().slice(0, 18) || deck().name; save(); closeModal(); deckbar(); },
       newdeck:() => { decks.push({name:'Deck ' + (decks.length + 1), ids:[]}); active = decks.length - 1; save(); deckbar(); grid(); FX.sound('up'); },
       deletedeck:() => sheet(`<h3>Supprimer « ${esc(deck().name)} » ?</h3><div class="row"><button class="btn primary" data-go="confirmdelete">Supprimer</button><button class="btn" data-close>Annuler</button></div>`),
       confirmdelete:() => { decks.splice(active, 1); active = Math.max(0, active - 1); save(); closeModal(); deckbar('all'); grid(); },
@@ -331,6 +371,7 @@ PT.Menu = ui => {
   }
   const modal = () => !$('#modal').hidden;
   function input(e) {
+    if (e.target.id === 'zoom') { setZoom(+e.target.value); store.set('zoom', +e.target.value); $('#zoomv').textContent = e.target.value + ' %'; return; }
     const k = e.target.id?.startsWith('f-') && e.target.id.slice(2);
     if (k) { filter[k] = e.target.value; grid(); }
     if (e.target.id === 'foe-q') { who = e.target.value; foeGrid(); }

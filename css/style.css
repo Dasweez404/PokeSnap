@@ -1023,3 +1023,19 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 .crop input{width:100%;accent-color:#1578d6}
 .crop .row{display:flex;gap:8px;width:100%}.crop .row .btn{flex:1;padding:10px 4px}
 @keyframes fade{from{opacity:0}}
+
+/* zoom choisi dans les options, pour l'artwork de base seulement */
+.card:not(.own):not(.full) .pic img,.stage:not(.own):not(.full) .pic img{transform:scale(var(--zoom,1))}
+.stage:not(.own):not(.full){overflow:hidden}
+.zoomopt output{float:right;font-variant-numeric:tabular-nums;color:var(--mute)}
+.zoomrow{display:flex;flex-direction:column;gap:10px}
+.zoomrow input{width:100%;accent-color:#1578d6}
+.zoomdemo{display:grid;grid-template-columns:repeat(3,minmax(0,104px));gap:8px;justify-content:center;pointer-events:none}
+.zoomopt small{color:var(--mute);font-size:12px}
+
+/* deck tout fait */
+.deckactions .auto{flex:1 0 100%;background:var(--gold);color:#23262f}
+.styles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.styles button{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:14px;padding:9px 11px}
+.styles b{font-size:14px}.styles small{font-size:11px;color:var(--mute);line-height:1.25}
+.sheet .dbody>.chips{flex-wrap:wrap;justify-content:center}
