@@ -1277,8 +1277,11 @@ document.addEventListener('change', e => {
   const input = e.target;
   if (input.id !== 'picfile' || !input.files[0]) return;
   const id = +input.dataset.for;
-  PT.Pics.set(id, input.files[0]).then(() => { applyPic(id); FX.sound('pick'); }, () => toast('Image illisible, ou stockage indisponible.'));
+  const file = input.files[0];
   input.value = '';
+  Crop.open(file, CARDS[id])
+    .then(cut => cut && PT.Pics.set(id, cut).then(() => { applyPic(id); FX.sound('drop'); }))
+    .catch(() => toast('Image illisible, ou stockage indisponible.'));
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'duel-code') joinRoom(); });
 $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');

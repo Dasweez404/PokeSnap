@@ -1007,3 +1007,19 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 
 .dock button.dbig,body[data-tab] .dock button.dbig{color:#fff}
+
+/* recadrage d'une image importée */
+.crop{user-select:none;-webkit-user-select:none;position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:12px;background:#0f1220e6;animation:fade .2s ease-out}
+.crop-box{width:min(380px,100%);max-height:100%;overflow:auto;background:var(--card);border-radius:20px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;animation:rise .35s var(--ease) backwards}
+.crop h3,.crop p{margin:0}.crop p{font-size:13px;color:var(--mute)}
+.crop-frame{position:relative;flex:none;width:min(280px,100%,calc((100dvh - 230px) * 5 / 7));min-width:150px;aspect-ratio:5/7;overflow:hidden;border-radius:14px;background:#171a27;touch-action:none;cursor:grab}
+.crop-frame:active{cursor:grabbing}
+.crop-frame img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;user-select:none;-webkit-user-select:none;pointer-events:none}
+/* repères : ce que la carte posera par-dessus */
+.crop-frame b,.crop-frame span{position:absolute;pointer-events:none;background:#0f1220b3;color:#fff;font-weight:800}
+.crop-frame b{top:4%;width:17%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:2px solid #fff9}
+.crop-frame .cost{left:6%}.crop-frame .pow{right:6%}
+.crop-frame span{left:0;right:0;bottom:5%;padding:4px;font-size:14px}
+.crop input{width:100%;accent-color:#1578d6}
+.crop .row{display:flex;gap:8px;width:100%}.crop .row .btn{flex:1;padding:10px 4px}
+@keyframes fade{from{opacity:0}}
