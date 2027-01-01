@@ -1173,5 +1173,12 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 .boons{display:flex;flex-direction:column;gap:8px}
 .boons button{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card);color:var(--ink);border:2px solid #7a4fd6;border-radius:14px;padding:10px 12px}
 .boons small{color:var(--mute)}
+.perkline{font-size:13px;margin:8px 0}.perkline b{background:#7a4fd6;color:#fff;border-radius:99px;padding:1px 8px;margin-right:4px;font-size:12px}
+.plate.meid .perk{font-size:10px;font-weight:800;color:#7a4fd6;line-height:1.1;max-width:96px;text-align:center}.plate.meid .perk:empty{display:none}
+.card.moving{outline:3px dashed #7a4fd6;outline-offset:2px}
+.table{overflow-x:clip}
+.card.ball .pic img{display:none}
+.card.ball .pic::before{content:'';position:absolute;left:50%;top:46%;translate:-50% -50%;width:62%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle,#fff 0 13%,#1d1d22 14% 20%,transparent 21%),linear-gradient(#e33444 0 45%,#1d1d22 45% 55%,#fff 55%)}
 .lg-deck .slot.no{opacity:.35}
 @media (orientation:landscape) and (min-width:1000px) and (min-height:600px){.panel.league{max-width:720px;display:flex}.picks3{grid-template-columns:repeat(3,minmax(0,180px));gap:22px}.dstrip{grid-template-columns:repeat(12,minmax(0,1fr))}}

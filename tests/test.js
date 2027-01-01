@@ -163,52 +163,89 @@ for (const R of LeagueRules.REGIONS) {
   end(1); end(1); end(1); assert(run.over === 'lost', 'plus de vies : aventure finie');
 }
 
-// le draft : onze choix d'une carte sur trois, un deck de douze, des bonus qui agissent vraiment
+// le draft : un avantage, huit cartes, puis douze, puis des améliorations qui agissent vraiment
+const {AUGS, PERKS} = PT;
+assert(Object.keys(AUGS).length >= 24 && Object.keys(PERKS).length === 14, 'améliorations et avantages');
 for (const R of LeagueRules.REGIONS) {
   const run = LeagueRules.newDraft(R.name, R.starters[0], rnd);
+  assert(run.perks.length === 3 && run.perks.every(k => PERKS[k]), R.name + ' : trois avantages');
+  LeagueRules.choosePerk(run, run.perks[0]); assert(run.perk && !run.perks, 'avantage choisi');
   while (run.draft) {
     const o = run.draft.offers;
-    assert(o.length === 3 && new Set(o.map(x => x.id)).size === 3 && o.some(x => x.b), R.name + ' : offres du draft');
-    assert(o.every(x => !x.b || PT.BOONS[x.b].ok(CARDS[x.id])) && o.every(x => !run.deck.some(e => e.id === x.id)), R.name + ' : bonus ou doublon');
+    assert(o.length === 3 && new Set(o.map(x => x.id)).size === 3 && o.every(x => !x.aug && !run.deck.some(e => e.id === x.id)), R.name + ' : offres du draft');
     LeagueRules.draftPick(run, Math.floor(rnd() * 3), rnd);
   }
   assert(run.deck.length === 8 && LeagueRules.START === 8, R.name + ' : deck drafté');
-  // les quatre premières victoires complètent le deck, ensuite on remplace
-  assert(Game.create([run.deck, run.deck], 3).s.players[0].deck.length < 8, 'duel avec un deck de huit');
   while (run.deck.length < DECK) {
     run.match = {}; LeagueRules.settle(run, 0, rnd);
-    assert(run.reward.grow && !run.reward.enchant.length, 'récompense d\'agrandissement');
-    LeagueRules.capture(run, run.reward.offers[0], null, run.reward.b[0]);
+    assert(run.reward.grow && !run.reward.enchant, 'récompense d\'agrandissement');
+    LeagueRules.capture(run, run.reward.offers[0]);
   }
   assert(new Set(run.deck.map(e => e.id)).size === DECK, R.name + ' : deck complété');
   run.stage = R.road.length - 1;
-  assert(LeagueRules.foeDeck(run, rnd).filter(e => e.b).length === 4, 'bonus adverses en fin de Ligue');
+  assert(LeagueRules.foeDeck(run, rnd).filter(e => e.aug).length === 4, 'améliorations adverses en fin de Ligue');
   run.stage = 0; run.match = {}; LeagueRules.settle(run, 0, rnd);
-  assert(run.reward.b.length === 3 && run.reward.enchant.length === 3, 'récompense de draft');
+  assert(new Set(run.reward.enchant).size === 3, 'trois améliorations proposées');
   const key = run.reward.enchant[0], target = LeagueRules.canEnchant(run, key)[0].id;
-  LeagueRules.enchant(run, key, target); assert(run.deck.find(e => e.id === target).b === key && !run.reward, 'bonus ajouté');
+  LeagueRules.enchant(run, key, target); assert(run.deck.find(e => e.id === target).aug === key && !run.reward, 'amélioration posée');
 }
 {
-  const ids = () => Bot.buildDeck(rnd);
-  for (let n = 0; n < 120; n++) {                     // parties entières avec bonus : le détail des PC tombe juste
-    const deck = () => ids().map(id => ({id, b:Object.keys(PT.BOONS).filter(k => PT.BOONS[k].ok(CARDS[id]))[Math.floor(rnd() * 3)] || 'fort'}));
-    const g = Game.create([deck(), deck()], 900 + n);
+  const augKeys = Object.keys(AUGS), perkKeys = Object.keys(PERKS), used = new Set();
+  for (let n = 0; n < 400; n++) {             // parties entières : rien ne casse, le détail des PC tombe juste
+    const deck = side => {
+      const d = Bot.buildDeck(rnd).map(id => { const ok = augKeys.filter(k => AUGS[k].ok(CARDS[id])); return {id, aug:ok[Math.floor(rnd() * ok.length)]}; });
+      d.perk = perkKeys[(n * 2 + side) % perkKeys.length];
+      return d;
+    };
+    const g = Game.create([deck(0), deck(1)], 900 + n);
     while (!g.s.over) {
-      const moves = p => { const m = Bot.enumerate(g, p, 40); return {plays:m[Math.floor(rnd() * m.length)]}; };
-      g.endTurn([moves(0), moves(1)]);
-      for (let p = 0; p < 2; p++) for (const c of [...g.board(p), ...g.s.players[p].hand])
-        assert.strictEqual(g.explain(c).reduce((s, r) => s + r[1], 0), c.lane < 0 ? g.base(c) + c.mod + (c.mega ? PT.MEGA_BONUS : 0) : g.power(c), `détail avec ${c.b}`);
+      const plan = p => {
+        const m = Bot.enumerate(g, p, 40);
+        const moves = g.board(p).filter(c => c.aug === 'mobile').map(c => ({u:c.u, lane:Math.floor(rnd() * 3)}));
+        return {plays:m[Math.floor(rnd() * m.length)], moves};
+      };
+      g.endTurn([plan(0), plan(1)]);
+      for (let p = 0; p < 2; p++) {
+        for (const c of [...g.board(p), ...g.s.players[p].hand]) {
+          used.add(c.aug);
+          assert.strictEqual(g.explain(c).reduce((s, r) => s + r[1], 0), c.lane < 0 ? g.base(c) + c.mod + (c.mega ? PT.MEGA_BONUS : 0) : g.power(c), `détail avec ${c.aug} / ${g.s.players[p].perk}`);
+          assert(g.cost(c) >= 0, 'coût négatif');
+        }
+        for (let i = 0; i < 3; i++) assert(g.side(p, i).length <= 5 && g.side(p, i).every(c => c.lane === i), `lieux avec ${g.s.players[p].perk}`);
+        assert(g.s.players[p].hand.length <= 7, 'main trop grande');
+      }
     }
   }
-  const g = Game.create([ids(), ids()], 7);
-  g.s.lanes.forEach(l => { l.open = true; l.loc = LOCS.findIndex(x => x.name === 'Bourg Palette'); l.cards = [[], []]; });
-  const make = (b, id = 292) => { const c = g.make(id, 0, 0, b); g.s.players[0].hand.push(c); g.s.players[0].energy = 9; return c; };
+  // une par une
+  {
+    const d = Bot.buildDeck(rnd).map(id => ({id, aug:'pow2'})), g = Game.create([d, d], 5);
+    assert([...g.s.players[0].deck, ...g.s.players[0].hand].every(c => c.aug === 'pow2'), 'l\'amélioration suit la carte en duel');
+  }
+  const ids = () => Bot.buildDeck(rnd);
+  const table = perk => {
+    const mine = ids(); if (perk) mine.perk = perk;
+    const g = Game.create([mine, ids()], 7);
+    g.s.lanes.forEach(l => { l.open = true; l.loc = LOCS.findIndex(x => x.name === 'Bourg Palette'); l.cards = [[], []]; });
+    g.s.turn = 1; g.s.players[0].energy = 9; g.s.players[0].hand = [];
+    return g;
+  };
+  const give = (g, aug, id = 292) => { const c = g.make(id, 0, 0, aug); g.s.players[0].hand.push(c); return c; };
   const d = CARDS[292];
-  assert(g.cost(make('eco', 6)) === CARDS[6].cost - 1, 'Économe');
-  assert(g.base(make('fort')) === d.power + 2, 'Robuste');
-  const solo = make('solo', 6); g.playCard(0, solo.u, 0); const alone = g.power(solo);
-  g.place(g.make(292, 0), 0, 0); assert(alone - g.power(solo) === CARDS[6].power, 'Solitaire');
-  g.s.turn = 5; const late = make('tard'); g.playCard(0, late.u, 1); assert(g.power(late) - g.base(late) - late.mod === 4, 'Finisseur');
+  let g = table();
+  assert(g.cost(give(g, 'cost1', 6)) === CARDS[6].cost - 1 && g.cost(give(g, 'cost2', 6)) === CARDS[6].cost - 2, 'Léger, Poids Plume');
+  assert(g.base(give(g, 'pow2')) === d.power + 2 && g.base(give(g, 'pow3')) === d.power + 3, 'Vigueur, Colosse');
+  const sur = give(g, 'surplus'); g.boost(sur, 1); assert(sur.mod === 2, 'Surcroissance');
+  const dancer = give(g, 'dancer'); g.playCard(0, dancer.u, 0); g.move(dancer, 1); assert(dancer.mod === 3, 'Élan');
+  const agile = give(g, 'mobile'); g.playCard(0, agile.u, 0); assert(g.canMove(agile, 2), 'Agile');
+  const phoenix = give(g, 'phenix'); g.playCard(0, phoenix.u, 0); g.destroy(phoenix); assert(phoenix.lane > 0 && phoenix.mod === 2, 'Phénix');
+  const back = give(g, 'boomerang'); g.playCard(0, back.u, 2); g.destroy(back); assert(g.s.players[0].hand.includes(back), 'Boomerang');
+  g = table('petits'); assert(g.cost(give(g)) === Math.max(0, d.cost - 1) && g.base(give(g)) === d.power + 2, 'Petits mais Costauds');
+  g = table('duo'); const one = give(g), two = give(g); g.playCard(0, one.u, 0); g.playCard(0, two.u, 0); assert(two.mod === 3, 'Duo de Choc');
+  g = table('vents'); const fly = give(g); g.playCard(0, fly.u, 0); g.move(fly, 1); assert(fly.mod === 2, 'Vents Porteurs');
+  g = table('sac'); g.startTurn(); const ball = g.s.players[0].hand.find(c => c.tok === 'ball');
+  assert(ball && g.cost(ball) === 0 && !g.canPlay(0, ball, 0), 'Poké Ball sans allié');
+  const friend = give(g); g.playCard(0, friend.u, 0); g.playCard(0, ball.u, 0); assert(friend.mod === 1 && g.side(0, 0).length === 1, 'Poké Ball fusionne');
+  g = table('centrale'); g.s.turn = 2; g.startTurn(); assert(g.s.players[0].energy === 4, 'Centrale Électrique');
 }
 
 // parties complètes : bot expert contre coups aléatoires

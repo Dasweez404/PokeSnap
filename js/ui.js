@@ -31,7 +31,7 @@ const botLevel = () => {
 };
 const face = (t, mood) => Trainers.face(t, ART, mood);
 // partie en cours
-let game = null, view = null, staged = [], megaPick = null, selected = null, megaMode = false, busy = false, run = 0;
+let game = null, view = null, staged = [], megaPick = null, shifts = [], selected = null, megaMode = false, busy = false, run = 0;
 let nodes = new Map();              // u -> élément de carte, conservé d'un état à l'autre
 let downs = new Set(), hiddenLane = null, foeStaged = [];   // cartes face cachée, lieu pas encore retourné
 // duel en ligne : la table montre-t-elle un duel, est-ce que j'attends l'autre, a-t-il déjà joué
@@ -73,16 +73,16 @@ function setLook(id, v) {
 const ICONS = {1:'⭐',2:'🥊',3:'🪶',4:'🧪',5:'⛰️',6:'🪨',7:'🐛',8:'👻',9:'⚙️',10:'🔥',11:'💧',12:'🌿',13:'⚡',14:'🔮',15:'❄️',16:'🐉',17:'🌑',18:'✨'};
 const tagsFor = types => types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${ICONS[t]} ${TYPES[t][0]}</span>`).join('');
 const typeTags = id => tagsFor(CARDS[id].types);
-const calledBy = c => `<p>Invoqué par ${esc(CARDS[c.id].name)}. Aucun talent.</p>`;
+const calledBy = c => c.tok === 'ball' ? '<p>Joue-la sur un lieu où tu as un Pokémon : elle fusionne avec lui et lui donne +1 PC.</p>' : `<p>Invoqué par ${esc(CARDS[c.id].name)}. Aucun talent.</p>`;
 const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'Énergie', stack:'Cumul', time:'Événement', rule:'Règle'};
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
-const boonTag = b => b ? `<u class="boon">${PT.BOONS[b].name}</u>` : '';
-const boonLine = b => b ? `<p class="boonline"><b>${PT.BOONS[b].name}</b> ${PT.BOONS[b].text}</p>` : '';
+const augTag = a => PT.AUGS[a] ? `<u class="boon">${PT.AUGS[a].name}</u>` : '';
+const augLine = a => PT.AUGS[a] ? `<p class="boonline"><b>${PT.AUGS[a].name}</b> ${PT.AUGS[a].text}</p>` : '';
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${ownCls(id, pid)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
     <em></em><div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, o.base ?? d.power)}">${pow}</b>
-    <i></i>${boonTag(o.boon)}<span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
+    <i></i>${augTag(o.aug)}<span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
 }
 const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
 const STATUS = {
@@ -166,7 +166,7 @@ function screen(html) {
 function persist(more = {}) {
   if (!game || mode === 'lesson') return;                          // la partie guidée ne se garde pas
   if (online) return duel.draft({plays:staged, mega:megaPick});    // le duel a sa propre sauvegarde
-  const data = {v:1, foe:foe.id, state:game.s, staged, megaPick, ...more};
+  const data = {v:1, foe:foe.id, state:game.s, staged, megaPick, shifts, ...more};
   mode === 'league' ? league.keep(data) : store.set('save', data);
 }
 function saved() {
@@ -184,7 +184,7 @@ const canDrop = (c, i) => game.cost(c) <= energyLeft() && game.canPlay(0, c, i, 
 
 function skeleton() {
   app.innerHTML = `<div class="table">
-    <div class="foe"><div class="plate meid"><img src="${ART(menu.profile().partner)}" alt=""><b>${esc(menu.profile().name)}</b></div>
+    <div class="foe"><div class="plate meid"><img src="${ART(menu.profile().partner)}" alt=""><b>${esc(menu.profile().name)}</b><small class="perk" id="perk"></small></div>
       <div class="clock"><span class="turn" id="turn"></span><span class="pips" id="pips">${'<i></i>'.repeat(PT.TURNS)}</span></div>
       <div class="plate them"><button class="avatar" id="avatar" data-go="taunt" aria-label="${foe.name}"></button>
         <div class="who"><b>${foe.name}</b><div class="foehand" id="foehand"></div><span id="foeinfo"></span></div></div></div>
@@ -235,9 +235,11 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   p.className = 'pow ' + trend(power, g.base(c));
   n.querySelector('i').innerHTML = badges(c.st);
   n.querySelector('span strong').textContent = m?.name || d.name;
-  n.querySelector('span small').textContent = c.tok ? 'Invoqué' : A[c.id].name;
+  n.querySelector('span small').textContent = c.tok === 'ball' ? 'Fusion' : c.tok ? 'Invoqué' : A[c.id].name;
   if (downs.has(c.u)) n.classList.add('facedown');
-  if (c.b && !n.querySelector('.boon')) n.querySelector('i').insertAdjacentHTML('afterend', boonTag(c.b));
+  n.classList.toggle('ball', c.tok === 'ball');
+  n.classList.toggle('moving', shifts.some(m => m.u === c.u));
+  if (c.aug && !n.querySelector('.boon')) n.querySelector('i').insertAdjacentHTML('afterend', augTag(c.aug));
   const gained = status.split(' ').filter(x => x && !before.status.includes(x));
   return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null, status:gained[0] || (before.status && !status ? 'heal' : null)};
 }
@@ -327,6 +329,7 @@ function draw(g, ev = {}) {
 
   const other = s.players[1];
   foeInfo(other);
+  $('#perk').textContent = PT.PERKS[s.players[0].perk]?.name || '';
   $('.table').classList.toggle('offline', online && !s.over && !duel.online());
   $('#foehand').innerHTML = '<u></u>'.repeat(other.hand.length);
   setText('#turn', `Tour ${s.turn}/${PT.TURNS}`);
@@ -470,7 +473,7 @@ function refuse(text, node) {
 }
 // Met la table en place pour `game` (nouvelle partie ou reprise).
 function enterTable() {
-  staged = []; megaPick = null; selected = null; megaMode = false; nodes = new Map();
+  staged = []; megaPick = null; shifts = []; selected = null; megaMode = false; nodes = new Map();
   downs = new Set(); hiddenLane = null; foeStaged = [];
   overlays();
   $('#sub').textContent = (online ? 'Duel contre ' : 'Combat contre ') + foe.name;
@@ -500,6 +503,7 @@ function restore(sv) {
   const inHand = new Set(game.s.players[0].hand.map(c => c.u));
   staged = (sv.staged || []).filter(m => inHand.has(m.u));
   megaPick = sv.megaPick || null;
+  shifts = sv.shifts || [];
   busy = false;
   wipe(); draw(game);
   if (game.s.over) result(); else toast(`Partie reprise au tour ${game.s.turn}`);
@@ -651,7 +655,7 @@ async function endTurn() {
   busy = true; selected = null; megaMode = false;
   // copie de l'état d'avant le tour : l'écran part de là, la partie réelle avance d'un coup
   const before = new Game(JSON.parse(JSON.stringify(game.s)));
-  const moves = staged.slice(), mega = megaPick, token = run;
+  const moves = staged.slice(), mega = megaPick, moved = shifts.slice(), token = run;
   waiting = online;
   draw(before);                            // boutons verrouillés dès le premier instant
   if (online) return duelTurn(before, moves, duel.commit({plays:moves, mega}), true);
@@ -660,10 +664,11 @@ async function endTurn() {
   const bot = Bot.plan(game, 1, botLevel());            // le bot ne voit pas vos cartes en attente
   const frames = [];
   game.hook = (ev, state) => frames.push({ev, state});
-  game.endTurn([{plays:moves, mega}, bot]);
+  game.endTurn([{plays:moves, mega, moves:moved}, bot]);
   delete game.hook;
   // le tour est joué : on l'écrit tout de suite, recharger pendant l'animation ne perd rien
-  persist({staged:[], megaPick:null});
+  shifts = [];
+  persist({staged:[], megaPick:null, shifts:[]});
   if (game.s.over && mode !== 'lesson') { menu.record(game.s.winner); if (mode === 'league') league.record(game.s.winner); }
   await faceDown(moves);
   await playOut(before, moves, bot.plays, frames, token);
@@ -697,7 +702,7 @@ async function playOut(before, moves, theirs, frames, token) {
     prev = g;
   }
   if (token !== run) return;
-  staged = []; megaPick = null; downs.clear(); foeStaged = [];
+  staged = []; megaPick = null; shifts = []; downs.clear(); foeStaged = [];
   busy = false; draw(game);
   if (game.s.over) result();
 }
@@ -1079,6 +1084,18 @@ function unstage(u) {
   if (megaPick?.u === u) megaPick = null;
   FX.sound('pick'); draw(game);
 }
+// « Agile » : le déplacement est noté, il a lieu à la fin du tour
+function shift(u, lane) {
+  const c = game.board(0).find(x => x.u === u);
+  shifts = shifts.filter(m => m.u !== u);
+  if (c && game.canMove(c, lane)) { shifts.push({u, lane}); FX.sound('drop'); toast(`${game.name(c)} ira sur ${game.loc(lane)?.name || `le lieu ${lane + 1}`} à la fin du tour.`); }
+  draw(game); persist();
+}
+function moveButtons(u) {
+  const c = game.board(0).find(x => x.u === u);
+  if (!c || c.aug !== 'mobile') return '';
+  return [0,1,2].filter(i => game.canMove(c, i)).map(i => `<button class="btn primary" data-shift="${u}:${i}">Déplacer vers ${esc(game.loc(i)?.name || `le lieu ${i + 1}`)}</button>`).join('');
+}
 function chooseMega(u) {
   const c = handCard(u) || game.board(0).find(x => x.u === u);
   const megas = game.card(c).megas;
@@ -1103,7 +1120,7 @@ function tapCard(n) {
   if (busy || game.s.over) return inspect(u);
   if (megaMode && (zone === 'staged' || zone === 'board')) return chooseMega(u);
   if (zone === 'staged') return inspect(u, `<button class="btn primary" data-unstage="${u}">Reprendre en main</button>`);
-  if (zone !== 'hand') return inspect(u);
+  if (zone !== 'hand') return inspect(u, zone === 'board' ? moveButtons(u) : '');
   if (megaMode) return refuse('Posez d\'abord la carte, puis méga-évoluez-la.', n);
   if (selected === u) return inspect(u);
   selected = u; FX.sound('pick'); draw(game);
@@ -1129,11 +1146,11 @@ function showPeek(target) {
     const base = c ? view.base(c) : d.power + (+target.dataset.lv || 0);      // `lv` : deck d'aventure entraîné
     const power = !c ? base : c.lane >= 0 ? view.power(c) : base + c.mod;
     const art = c?.tok ? {pid:d.pid, name:d.name, base, cost:d.cost} : {pid:c?.mega?.pid || form?.pid, name:c?.mega?.name, base};
-    const boon = c ? c.b : target.dataset.boon;
-    html = cardHTML(id, {power, boon, cost:c ? view.cost(c) : CARDS[id].cost - (boon === 'eco' ? 1 : 0), ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
+    const aug = c ? c.aug : target.dataset.aug;
+    html = cardHTML(id, {power, aug, cost:c ? view.cost(c) : CARDS[id].cost - ({cost1:1, cost2:2}[aug] || 0), ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
       ${c?.tok ? calledBy(c) : `<h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}`}${statusLines(c)}
       ${form ? `<p><b>Forme ${esc(form.name)}</b> active</p>` : d.form ? `<p><b>Forme :</b> ${esc(d.form.text)}</p>` : ''}
-      ${boonLine(boon)}${c ? breakdown(view, c) : base > d.power ? `<p class="good">+${base - d.power} PC d'entraînement</p>` : ''}</div>`;
+      ${augLine(aug)}${c ? breakdown(view, c) : base > d.power ? `<p class="good">+${base - d.power} PC d'entraînement</p>` : ''}</div>`;
   }
   hidePeek();
   peekBox = el(`<div class="peek">${html}</div>`);
@@ -1162,7 +1179,9 @@ let drag = null, swallow = false;
 addEventListener('pointerdown', e => {
   const n = e.target.closest('.card[data-u]');
   swallow = false;
-  if (!n || !game || busy || game.s.over || e.button || !['hand','staged'].includes(n.dataset.zone)) return;
+  if (!n || !game || busy || game.s.over || e.button) return;
+  const agile = n.dataset.zone === 'board' && game.board(0).some(c => c.u === +n.dataset.u && c.aug === 'mobile');
+  if (!agile && !['hand','staged'].includes(n.dataset.zone)) return;
   drag = {n, u:+n.dataset.u, x:e.clientX, y:e.clientY, px:e.clientX, ghost:null, lane:null};
 });
 addEventListener('pointermove', e => {
@@ -1176,9 +1195,9 @@ addEventListener('pointermove', e => {
     document.body.append(drag.ghost);
     drag.n.style.opacity = .25;
     FX.sound('pick');
-    const c = handCard(drag.u), was = staged.find(m => m.u === drag.u);
+    const c = handCard(drag.u), was = staged.find(m => m.u === drag.u), placed = game.board(0).find(x => x.u === drag.u);
     staged = staged.filter(m => m !== was);
-    [0,1,2].forEach(i => $('#bot' + i).classList.toggle('target', canDrop(c, i)));
+    [0,1,2].forEach(i => $('#bot' + i).classList.toggle('target', c ? canDrop(c, i) : game.canMove(placed, i)));
     if (was) staged.push(was);
   }
   const lean = Math.max(-18, Math.min(18, (e.clientX - drag.px) * 1.4));
@@ -1187,7 +1206,7 @@ addEventListener('pointermove', e => {
   drag.py = e.clientY;
   drag.ghost.style.transform = `translate(${e.clientX - drag.w * .57}px,${e.clientY - drag.w * 1.3}px) perspective(500px) rotateY(${lean * 1.8}deg) rotateX(${-pitch}deg) rotate(${lean * .4}deg)`;
   drag.ghost.style.setProperty('--px', (lean / 18).toFixed(2));
-  if (Math.random() < .35) FX.burst(e.clientX, e.clientY - drag.w * .6, colors(handCard(drag.u).id)[0], 1, {power:40, g:120});
+  if (Math.random() < .35) FX.burst(e.clientX, e.clientY - drag.w * .6, colors((handCard(drag.u) || game.board(0).find(x => x.u === drag.u)).id)[0], 1, {power:40, g:120});
   const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.cards.mine');
   if (lane !== drag.lane) { drag.lane?.classList.remove('over'); lane?.classList.add('over'); drag.lane = lane; }
 });
@@ -1199,7 +1218,8 @@ function endDrag(e) {
   d.lane?.classList.remove('over');
   const from = d.ghost.getBoundingClientRect();
   d.ghost.remove(); d.n.style.opacity = '';
-  if (e.type === 'pointerup' && d.lane) stage(d.u, +d.lane.dataset.lane);
+  if (e.type === 'pointerup' && d.n.dataset.zone === 'board') d.lane ? shift(d.u, +d.lane.dataset.lane) : draw(game);
+  else if (e.type === 'pointerup' && d.lane) stage(d.u, +d.lane.dataset.lane);
   else if (d.n.dataset.zone === 'staged' && e.type === 'pointerup') unstage(d.u);
   else draw(game);
   const to = FX.center(d.n);
@@ -1264,7 +1284,8 @@ document.addEventListener('click', e => {
   if (d.peek) return details(+d.peek);
   if (busy) return;
   if (d.go === 'end') return endTurn();
-  if (d.go === 'undo') { staged = []; megaPick = null; megaMode = false; selected = null; FX.sound('pick'); return draw(game); }
+  if (d.shift) { const [u, lane] = d.shift.split(':').map(Number); closeModal(); return shift(u, lane); }
+  if (d.go === 'undo') { staged = []; megaPick = null; shifts = []; megaMode = false; selected = null; FX.sound('pick'); return draw(game); }
   if (d.go === 'mega') { if (megaPick) megaPick = null; else megaMode = !megaMode; selected = null; FX.sound('pick'); return draw(game); }
   if (t.matches('.cards')) return selected ? stage(selected, +d.lane) : undefined;
   if (d.lane !== undefined) {

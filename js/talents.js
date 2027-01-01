@@ -109,6 +109,8 @@ const TOKENS = {
   soldat:{pid:870, name:'Soldat', types:[2], power:1},
 };
 for (const t of Object.values(TOKENS)) Object.assign(t, {cost:1, megas:[], form:null, growth:0, legend:false});
+// la Poké Ball du « Sac Sans Fond » : ni talent ni lieu à occuper, elle rejoint un allié
+TOKENS.ball = {pid:3, name:'Poké Ball', types:[1], power:1, cost:0, megas:[], form:null, growth:0, legend:false};
 // ce que chaque invocation fait venir, et où (« ici » ou « ailleurs »)
 const SUMMON = {
   apitrini:{text:'invoque deux Apitrini (1 PC), ici et dans un autre lieu', value:2.5, who:() => ({tok:'apitrini'}), spots:['ici', 'ailleurs']},

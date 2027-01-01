@@ -45,29 +45,40 @@ function newRun(name, starter, rand = Math.random) {
 }
 // ---------- le draft ----------
 const shuffled = (a, rand) => a.map(x => [rand(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
-const boonFor = (id, rand) => pickOne(Object.keys(PT.BOONS).filter(k => PT.BOONS[k].ok(CARDS[id])), rand);
-// trois cartes au coût prévu ; au moins une porte un bonus, et le premier choix offre une Méga
+// des améliorations au hasard ; les plus fortes (`rare`) sortent moins souvent
+function augs(count, ok, rand) {
+  const free = Object.keys(PT.AUGS).filter(ok), out = [];
+  while (out.length < count && free.length) {
+    const i = Math.floor(rand() * free.length);
+    if (PT.AUGS[free[i]].rare && rand() < .6 && free.length > count) continue;
+    out.push(free.splice(i, 1)[0]);
+  }
+  return out;
+}
 function draftOffers(run, rand) {
   const R = BY_NAME[run.region], owned = new Set(run.deck.map(e => e.id)), cost = CURVE[run.deck.length - 1], out = [];
   const add = list => { const free = list.filter(c => !owned.has(c.id) && !out.includes(c.id)); if (free.length) out.push(fromRegion(R, free, rand).id); };
   if (run.deck.length === 1) add(pool(R).filter(c => c.cost <= 3 && c.megas.length));
   for (let k = 0; out.length < 3 && k < 20; k++) add(pool(R).filter(c => c.cost === cost));
-  const sure = Math.floor(rand() * out.length);
-  return shuffled(out.map((id, i) => i === sure || rand() < .35 ? {id, b:boonFor(id, rand)} : {id}), rand);
+  return shuffled(out.map(id => ({id})), rand);
 }
 function newDraft(name, starter, rand = Math.random) {
   const run = {region:name, mode:'draft', stage:0, lives:LIVES, deck:[{id:starter, lv:0}], reward:null, match:null, over:null};
   run.draft = {offers:draftOffers(run, rand)};
+  run.perks = perkOffers(rand);
   return run;
 }
+// un avantage au choix parmi trois, qui dure toute l'aventure
+const perkOffers = (rand = Math.random) => shuffled(Object.keys(PT.PERKS), rand).slice(0, 3);
+const choosePerk = (run, key) => { if (PT.PERKS[key] && !run.perk) { run.perk = key; delete run.perks; } };
 function draftPick(run, i, rand = Math.random) {
   const pick = run.draft?.offers[i];
   if (!pick) return;
   run.deck.push({...pick, lv:0});
   run.draft = run.deck.length < START ? {offers:draftOffers(run, rand)} : null;
 }
-const canEnchant = (run, key) => run.deck.filter(e => e.b !== key && PT.BOONS[key].ok(CARDS[e.id]));
-const enchant = (run, key, id) => { run.deck.find(x => x.id === id).b = key; run.reward = null; };
+const canEnchant = (run, key) => PT.AUGS[key] ? run.deck.filter(e => e.aug !== key && PT.AUGS[key].ok(CARDS[e.id])) : [];
+const enchant = (run, key, id) => { run.deck.find(x => x.id === id).aug = key; run.reward = null; };
 const stageOf = run => BY_NAME[run.region].road[run.stage];
 // la difficulté monte le long du parcours : niveau du bot, taille de ses Pokémon, PC en plus ou en moins
 function tier(run) {
@@ -84,10 +95,10 @@ function foeDeck(run, rand = Math.random) {
     deck[i] = pickOne(themed.length ? themed : small, rand).id;
   }
   const out = deck.map(id => ({id, lv}));
-  // face à un deck drafté, les dresseurs des dernières étapes ont aussi leurs bonus
+  // face à un deck drafté, les dresseurs des dernières étapes ont aussi des améliorations
   if (run.mode === 'draft') {
-    const boons = Math.floor(run.stage / (BY_NAME[run.region].road.length - 1) * 4);
-    for (const e of shuffled(out, rand).slice(0, boons)) e.b = boonFor(e.id, rand);
+    const n = Math.floor(run.stage / (BY_NAME[run.region].road.length - 1) * 4);
+    for (const e of shuffled(out, rand).slice(0, n)) e.aug = augs(1, k => PT.AUGS[k].ok(CARDS[e.id]), rand)[0];
   }
   return out;
 }
@@ -119,19 +130,19 @@ function settle(run, winner, rand = Math.random) {
     run.healed = (run.stage === Math.ceil(R.badges / 2) || run.stage === R.badges) && run.lives < LIVES;
     if (run.healed) run.lives++;
     run.reward = {offers:offers(run, rand), ...(run.deck.length < 12 && {grow:true})};
-    if (run.mode === 'draft') Object.assign(run.reward, {b:run.reward.offers.map(id => boonFor(id, rand)),
-      enchant:run.reward.grow ? [] : shuffled(Object.keys(PT.BOONS).filter(k => canEnchant(run, k).length), rand).slice(0, 3)});
+    // deck complet : trois améliorations proposées, à donner à une carte
+    if (run.mode === 'draft' && !run.reward.grow) run.reward.enchant = augs(3, k => canEnchant(run, k).length, rand);
   } else if (winner === 1 && --run.lives <= 0) run.over = 'lost';
 }
 // tant que le deck n'est pas complet la carte s'ajoute, ensuite elle en remplace une
-const capture = (run, id, out, b) => {
-  const entry = {id, lv:0, ...(b && {b})};
+const capture = (run, id, out) => {
+  const entry = {id, lv:0};
   run.deck = run.deck.length < 12 ? [...run.deck, entry] : run.deck.map(e => e.id === out ? entry : e);
   run.reward = null;
 };
 const train = (run, id) => { const e = run.deck.find(x => x.id === id); e.lv = Math.min(TRAIN_MAX, e.lv + TRAIN); run.reward = null; };
 
-PT.LeagueRules = {REGIONS, BY_NAME, KINDS, LIVES, TRAIN, TRAIN_MAX, newRun, stageOf, tier, foeDeck, offers, settle, capture, train, newDraft, draftPick, enchant, canEnchant, CURVE, START};
+PT.LeagueRules = {REGIONS, BY_NAME, KINDS, LIVES, TRAIN, TRAIN_MAX, newRun, stageOf, tier, foeDeck, offers, settle, capture, train, newDraft, draftPick, enchant, canEnchant, choosePerk, perkOffers, CURVE, START};
 
 // ---------- écrans ----------
 PT.League = ui => {
@@ -143,7 +154,7 @@ PT.League = ui => {
   const runOf = (s, name) => { const r = s.runs[name]; return r && BY_NAME[name] && (r.draft ? r.deck?.length < START && r.draft.offers?.every(o => CARDS[o.id]) : r.mode === 'draft' ? r.deck?.length >= START && r.deck.length <= 12 : r.deck?.length === 12) && r.deck.every(e => CARDS[e.id]) && (r.over || BY_NAME[name].road[r.stage]) ? r : null; };
   const current = () => { const s = load(); return s.last ? runOf(s, s.last) : null; };
   const update = change => { const s = load(), run = runOf(s, s.last); if (run) { change(run, s); save(s); } return run; };
-  let step = null;          // récompense en cours de choix : {take:id, b}, {train:true} ou {boon}
+  let step = null;          // récompense en cours de choix : {take:id}, {train:true} ou {aug}
   let style = 'classic', chosen = null, moving = false;     // façon de jouer, et la carte en vue pendant le draft
 
   const hearts = n => `<span class="hearts" aria-label="${n} vies">${Array.from({length:LIVES}, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('heart')}</i>`).join('')}</span>`;
@@ -154,14 +165,15 @@ PT.League = ui => {
   const badges = (R, won) => `<div class="badges">${R.road.slice(0, R.badges).map((s, i) =>
     `<svg viewBox="0 0 24 24" class="${i < won ? 'won' : ''}" style="--c:${colorOf(s.id)}" aria-label="Badge ${i + 1}${i < won ? ' obtenu' : ''}"><polygon points="${SHAPES[i % SHAPES.length]}"/></svg>`).join('')}</div>`;
   // une carte telle que le deck la possède : entraînement et bonus compris
-  const owned = (e, attr, cls = '') => cardHTML(e.id, {cls, boon:e.b, power:CARDS[e.id].power + (e.lv || 0) + (e.b === 'fort' ? 2 : 0),
-    cost:CARDS[e.id].cost - (e.b === 'eco' ? 1 : 0), attr:`data-peek="${e.id}" data-lv="${e.lv || 0}" ${e.b ? `data-boon="${e.b}"` : ''} ${attr || ''}`});
+  const owned = (e, attr, cls = '') => cardHTML(e.id, {cls, aug:PT.AUGS[e.aug] && e.aug, power:CARDS[e.id].power + (e.lv || 0) + ({pow2:2, pow3:3}[e.aug] || 0),
+    cost:Math.max(0, CARDS[e.id].cost - ({cost1:1, cost2:2}[e.aug] || 0)), attr:`data-peek="${e.id}" data-lv="${e.lv || 0}" ${e.aug ? `data-aug="${e.aug}"` : ''} ${attr || ''}`});
   const entry = (e, attr) => `<div class="slot">${owned(e, attr)}${e.lv ? `<strong class="lvtag">+${e.lv}</strong>` : ''}</div>`;
-  const boonLine = key => key ? `<p class="boonline"><b>${PT.BOONS[key].name}</b> ${PT.BOONS[key].text}</p>` : '';
+  const perkLine = run => PT.PERKS[run.perk] ? `<p class="perkline"><b>${PT.PERKS[run.perk].name}</b> ${PT.PERKS[run.perk].text}</p>` : '';
+  const picks = (keys, set, action, attr) => `<div class="boons">${keys.map(k => `<button data-lg="${action}" data-${attr}="${k}"><b>${set[k].name}</b><small>${set[k].text}</small></button>`).join('')}</div>`;
   const deckGrid = (run, action) => `<div class="lg-deck">${run.deck.map(e => entry(e, action ? `data-lg="${action}"` : '')).join('')}</div>`;
   // un Pokémon proposé : la carte à gauche, son talent lisible à droite
-  const offer = (id, action, label, b) => `<div class="offer">${owned({id, b}, `data-lg="${action}"`)}
-    <div><h4>${esc(CARDS[id].name)}<small>Coût ${CARDS[id].cost} · ${CARDS[id].power} PC</small></h4><div>${typeTags(id)}</div>${boonLine(b)}${talentLines(id).join('')}
+  const offer = (id, action, label) => `<div class="offer">${owned({id}, `data-lg="${action}"`)}
+    <div><h4>${esc(CARDS[id].name)}<small>Coût ${CARDS[id].cost} · ${CARDS[id].power} PC</small></h4><div>${typeTags(id)}</div>${talentLines(id).join('')}
     <button class="btn primary" data-lg="${action}" data-mon="${id}">${label}</button></div></div>`;
   const back = (to, label) => `<button class="btn back" ${to === 'home' ? 'data-go="home"' : `data-lg="${to}"`}>‹ ${label}</button>`;
 
@@ -188,6 +200,7 @@ PT.League = ui => {
     const run = runOf(s, name), R = BY_NAME[name];
     if (!run) return begin(R);
     if (run.over) return ending(run, R);
+    if (run.mode === 'draft' && !run.perk) return perk(run, R);
     if (run.draft) return draft(run, R);
     if (run.reward) return reward(run, R);
     road(run, R);
@@ -195,17 +208,23 @@ PT.League = ui => {
   function begin(R) {
     show(`${back('regions', 'Les Ligues')}<h2>Ligue de ${R.name}</h2>${badges(R, 0)}
       <div class="seg">${[['classic', 'Classique'], ['draft', 'Draft']].map(([k, l]) => `<button class="${style === k ? 'on' : ''}" data-lg="style" data-style="${k}">${l}</button>`).join('')}</div>
-      <p class="muted">${style === 'draft' ? `${R.road.length} duels. Tu pars avec ${START} cartes, choisies une sur trois, et certaines portent un bonus. Tes ${12 - START} premières victoires en ajoutent une chacune ; ensuite tu remplaces une carte, ou tu en renforces une.`
+      <p class="muted">${style === 'draft' ? `${R.road.length} duels. Choisis d'abord un avantage pour toute l'aventure, puis ${START} cartes, une sur trois. Tes ${12 - START} premières victoires en ajoutent une chacune ; ensuite tu remplaces une carte, ou tu en améliores une.`
         : `${R.road.length} duels. Tu pars avec un partenaire et onze Pokémon modestes. Chaque victoire : capture un Pokémon, ou entraîne l'un des tiens.`}</p>
       <h3>Choisis ton partenaire</h3>
       ${R.starters.map(id => offer(id, 'starter', 'Partir avec lui')).join('')}`);
+  }
+  // ---- l'avantage de départ ----
+  function perk(run, R) {
+    if (!run.perks) run = update(r => { r.perks = perkOffers(); });
+    show(`${back('regions', 'Les Ligues')}<h2>Ton avantage</h2><p class="muted">Il vaut pour toute l'aventure en ${R.name}.</p>${picks(run.perks, PT.PERKS, 'perk', 'perk')}`);
+    Juice.cascade(document.querySelectorAll('.boons button'), {y:40, step:110});
   }
   // ---- le draft : trois cartes, on en touche une pour la lire, puis on la prend ----
   function draft(run, R, fresh = true) {
     const offers = run.draft.offers, n = run.deck.length;
     if (fresh) chosen = null;
     show(`${back('regions', 'Les Ligues')}<div class="lg-head"><h2>Draft · ${n}/${START - 1}</h2><span class="muted">Coût ${CURVE[n - 1]}</span></div>
-      <div class="dbar"><i style="width:${(n - 1) / (START - 1) * 100}%"></i></div>
+      ${perkLine(run)}<div class="dbar"><i style="width:${(n - 1) / (START - 1) * 100}%"></i></div>
       <div class="picks3">${offers.map((o, i) => `<div class="pick3">${owned(o, `data-lg="look" data-i="${i}"`)}</div>`).join('')}</div>
       <div class="pickinfo"><p class="muted">Touche une carte pour la lire.</p></div>
       <h3>Ton deck <small>${n}/${START}, puis ${12 - START} à gagner</small></h3><div class="dstrip">${run.deck.map(e => owned(e)).join('')}${'<i></i>'.repeat(START - n) + '<i class="later">＋</i>'.repeat(12 - START)}</div>`);
@@ -223,7 +242,7 @@ PT.League = ui => {
     cards.forEach((p, k) => p.classList.toggle('on', k === i));
     document.querySelector('.picks3').classList.add('has');
     const box = document.querySelector('.pickinfo');
-    box.innerHTML = `<h4>${esc(CARDS[o.id].name)}</h4><div>${typeTags(o.id)}</div>${boonLine(o.b)}${talentLines(o.id).join('')}<button class="btn primary big" data-lg="draft" data-i="${i}">Prendre</button>`;
+    box.innerHTML = `<h4>${esc(CARDS[o.id].name)}</h4><div>${typeTags(o.id)}</div>${talentLines(o.id).join('')}<button class="btn primary big" data-lg="draft" data-i="${i}">Prendre</button>`;
     box.animate([{opacity:0, translate:'0 14px'}, {opacity:1, translate:'0 0'}], {duration:FX.ms(240), easing:'ease-out'});
     FX.sound('pick'); FX.buzz(10);
   }
@@ -257,7 +276,7 @@ PT.League = ui => {
         <div><small>Duel ${run.stage + 1}/${R.road.length} · ${KINDS[next.kind]}</small><b>${t.name}</b><small>${t.title}</small>
           <span class="aces">${t.team.slice(0, 4).map(id => `<img src="${ART(id)}" alt="${CARDS[id].name}" loading="lazy">`).join('')}</span></div></div>
       <button class="btn primary big" data-lg="fight">${icon('battle')} ${run.match ? 'Reprendre le duel' : 'Affronter'}</button>
-      <h3>Ton deck</h3><p class="muted">Maintiens une carte pour lire son talent.</p>${deckGrid(run)}
+      ${perkLine(run)}<h3>Ton deck</h3><p class="muted">Maintiens une carte pour lire son talent.</p>${deckGrid(run)}
       <h3>Le parcours</h3>
       <ol class="route">${R.road.map((s, i) => { const x = Trainers.get(s.id); return `<li class="${i < run.stage ? 'done' : i === run.stage ? 'now' : 'locked'}" style="--c:${Trainers.color(x)}">
         ${Trainers.face(x, ART)}<span><b>${x.name}</b><small>${KINDS[s.kind]}</small></span>${i < run.stage ? icon('check') : ''}</li>`; }).join('')}</ol>
@@ -267,14 +286,14 @@ PT.League = ui => {
     const beaten = Trainers.get(R.road[run.stage - 1].id);
     const badge = run.stage <= R.badges ? `${R.road[run.stage - 1].kind === 'ile' ? 'Sceau' : 'Badge'} ${run.stage}/${R.badges} obtenu !` : 'Étape franchie !';
     if (step?.take) return show(`${back('reward', 'Retour')}<h2>Qui laisse sa place ?</h2><p class="muted">Touche le Pokémon que ${esc(CARDS[step.take].name)} remplace.</p>${deckGrid(run, 'release')}`);
-    if (step?.boon) { const ok = new Set(canEnchant(run, step.boon).map(e => e.id));
-      return show(`${back('reward', 'Retour')}<h2>${PT.BOONS[step.boon].name}</h2><p class="muted">${PT.BOONS[step.boon].text} Touche le Pokémon qui le reçoit (il remplace son bonus actuel).</p>
+    if (step?.aug) { const ok = new Set(canEnchant(run, step.aug).map(e => e.id));
+      return show(`${back('reward', 'Retour')}<h2>${PT.AUGS[step.aug].name}</h2><p class="muted">${PT.AUGS[step.aug].text} Touche le Pokémon qui la reçoit (elle remplace son amélioration actuelle).</p>
         <div class="lg-deck">${run.deck.map(e => `<div class="slot ${ok.has(e.id) ? '' : 'no'}">${owned(e, 'data-lg="boonto"')}</div>`).join('')}</div>`); }
     if (step?.train) return show(`${back('reward', 'Retour')}<h2>Entraînement</h2><p class="muted">Touche le Pokémon qui gagne +${TRAIN} PC pour toute l'aventure (+${TRAIN_MAX} au plus).</p>${deckGrid(run, 'coach')}`);
     show(`${back('regions', 'Les Ligues')}<div class="lg-head"><h2>Victoire contre ${beaten.name}</h2>${hearts(run.lives)}</div>${badges(R, Math.min(run.stage, R.badges))}
       <p class="won">${badge}${run.healed ? ' Le Centre Pokémon te rend une vie.' : ''}</p>
-      <h3>${run.reward.grow ? `Ajoute un Pokémon à ton deck (${run.deck.length + 1}/12)` : 'Capture un Pokémon'}</h3>${run.reward.offers.map((id, i) => offer(id, 'take', run.reward.grow ? 'Ajouter' : 'Capturer', run.reward.b?.[i])).join('')}
-      ${run.reward.grow ? '' : `<h3>Ou bien</h3>`}${run.reward.grow ? '' : run.mode === 'draft' ? `<div class="boons">${(run.reward.enchant || []).map(k => `<button data-lg="boon" data-boon="${k}"><b>${PT.BOONS[k].name}</b><small>${PT.BOONS[k].text}</small></button>`).join('')}</div>`
+      <h3>${run.reward.grow ? `Ajoute un Pokémon à ton deck (${run.deck.length + 1}/12)` : 'Capture un Pokémon'}</h3>${run.reward.offers.map(id => offer(id, 'take', run.reward.grow ? 'Ajouter' : 'Capturer')).join('')}
+      ${run.reward.grow ? '' : `<h3>Ou bien améliore une carte</h3>`}${run.reward.grow ? '' : run.mode === 'draft' ? picks((run.reward.enchant || []).filter(k => PT.AUGS[k]), PT.AUGS, 'aug', 'aug')
         : `<button class="btn gold big" data-lg="train">${icon('wand')} Entraîner un de tes Pokémon (+${TRAIN} PC)</button>`}
       ${run.reward.grow ? '' : '<button class="link" data-lg="skip">Ne rien prendre</button>'}`);
     Juice.cascade(document.querySelectorAll('.league .offer, .boons button'), {y:40, step:110});
@@ -292,7 +311,9 @@ PT.League = ui => {
     if (!run || run.over || run.reward) return;
     const stage = stageOf(run), level = tier(run).level;
     if (run.match) return ui.resumeMatch(run.match, level);
-    ui.startMatch({foeId:stage.id, level, decks:[run.deck.map(e => ({...e})), foeDeck(run)]});
+    const mine = run.deck.map(e => ({...e}));
+    if (run.perk) mine.perk = run.perk;
+    ui.startMatch({foeId:stage.id, level, decks:[mine, foeDeck(run)]});
   }
 
   return {
@@ -321,6 +342,11 @@ PT.League = ui => {
       if (d.lg === 'region') { step = null; return open(d.region); }
       if (d.lg === 'fight') return fight();
       if (d.lg === 'style') { style = d.style; return open(load().last); }
+      if (d.lg === 'perk') {
+        update(r => choosePerk(r, d.perk));
+        FX.sound('up'); toast(`${PT.PERKS[d.perk].name} !`);
+        return open(run.region);
+      }
       if (d.lg === 'look') return look(run, +d.i);
       if (d.lg === 'draft') return take(run, +d.i);
       if (d.lg === 'starter') {
@@ -330,26 +356,25 @@ PT.League = ui => {
       }
       if (d.lg === 'reward') { step = null; return open(run.region); }
       if (d.lg === 'take' && run.reward?.grow) {
-        const b = run.reward.b?.[run.reward.offers.indexOf(mon)];
-        update(r => { if (r.reward) capture(r, mon, null, b); });
+        update(r => { if (r.reward) capture(r, mon); });
         FX.sound('up'); toast(`${CARDS[mon].name} rejoint ton deck !`);
         open(run.region);
         return Juice.cascade([...document.querySelectorAll('.lg-deck .slot')].slice(-1), {y:-80, max:1});
       }
-      if (d.lg === 'take') { step = {take:mon, b:run.reward.b?.[run.reward.offers.indexOf(mon)]}; return open(run.region); }
-      if (d.lg === 'boon') { step = {boon:d.boon}; return open(run.region); }
+      if (d.lg === 'take') { step = {take:mon}; return open(run.region); }
+      if (d.lg === 'aug') { step = {aug:d.aug}; return open(run.region); }
       if (d.lg === 'boonto') {
-        const id = +t.dataset.peek, key = step?.boon;
-        if (!canEnchant(run, key).some(e => e.id === id)) return toast('Ce bonus ne convient pas à ce Pokémon.');
+        const id = +t.dataset.peek, key = step?.aug;
+        if (!canEnchant(run, key).some(e => e.id === id)) return toast('Cette amélioration ne convient pas à ce Pokémon.');
         update(r => { if (r.reward) enchant(r, key, id); });
-        step = null; FX.sound('up'); toast(`${CARDS[id].name} devient ${PT.BOONS[key].name} !`);
+        step = null; FX.sound('up'); toast(`${CARDS[id].name} : ${PT.AUGS[key].name} !`);
         return open(run.region);
       }
       if (d.lg === 'train') { step = {train:true}; return open(run.region); }
       if (d.lg === 'release' || d.lg === 'coach') {
         if (d.lg === 'coach' && run.deck.find(e => e.id === mon).lv >= TRAIN_MAX) return toast('Ce Pokémon est déjà au maximum.');
-        const id = step?.take, b = step?.b;
-        update(r => { if (r.reward) d.lg === 'release' ? capture(r, id, mon, b) : train(r, mon); });
+        const id = step?.take;
+        update(r => { if (r.reward) d.lg === 'release' ? capture(r, id, mon) : train(r, mon); });
         step = null; FX.sound('up');
         toast(d.lg === 'release' ? `${CARDS[id].name} rejoint ton deck !` : `${CARDS[mon].name} gagne +${TRAIN} PC !`);
         return open(run.region);
