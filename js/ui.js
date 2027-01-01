@@ -136,8 +136,8 @@ function details(id, opts = {}) {
         <div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
         <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, card.base ?? d.power)}" title="PC">${pow}</b></div>
       <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${looks}
-      <div class="picrow"><button class="btn" data-pic="${id}">${PT.Pics.get(id) ? 'Changer mon image' : 'Importer une image'}</button><button class="btn" data-unpic="${id}"${PT.Pics.get(id) ? '' : ' hidden'}>Retirer mon image</button>
-        <input type="file" id="picfile" data-for="${id}" accept="image/*" hidden></div>${lines.join('')}${opts.extra || ''}
+      ${!$('#deckbar') ? '' : `<div class="picrow"><button class="btn" data-pic="${id}">${PT.Pics.get(id) ? 'Changer mon image' : 'Importer une image'}</button><button class="btn" data-unpic="${id}"${PT.Pics.get(id) ? '' : ' hidden'}>Retirer mon image</button>
+        <input type="file" id="picfile" data-for="${id}" accept="image/*" hidden></div>`}${lines.join('')}${opts.extra || ''}
       <div class="row">${prev ? `<button class="btn" data-id="${prev}" aria-label="Carte précédente">←</button>` : ''}${opts.buttons || ''}${next ? `<button class="btn" data-id="${next}" aria-label="Carte suivante">→</button>` : ''}</div></div>`, 'drawer');
 }
 
