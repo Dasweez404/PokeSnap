@@ -358,7 +358,7 @@ header{background:var(--red)}header:after{display:none}
 :root{--sd:3px;--ol:3px}
 :root[data-theme=dark]{--card:#232733;--line:#323747}
 /* en-tête rouge à grands cercles */
-header{overflow:hidden;position:sticky;top:0}
+header{overflow:hidden;position:sticky;top:0;z-index:35}
 .hdeco{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .hdeco:before{content:"";position:absolute;right:-70px;top:-110px;width:260px;height:260px;border-radius:50%;border:34px solid #00000014}
 .hdeco:after{content:"";position:absolute;right:150px;top:-26px;width:58px;height:58px;border-radius:50%;background:var(--gold);opacity:.9}
@@ -1156,10 +1156,12 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 .account input{font-size:16px}
 
 /* ============ draft et bonus ============ */
-.card u.boon{position:absolute;left:50%;translate:-50%;bottom:22%;z-index:4;white-space:nowrap;text-decoration:none;font-size:max(8px,10cqw);font-weight:800;line-height:1.35;padding:0 6cqw;border-radius:99px;background:#7a4fd6;color:#fff;pointer-events:none}
+.card u.boon{position:absolute;left:50%;translate:-50%;bottom:22%;z-index:4;display:flex;align-items:center;white-space:nowrap;text-decoration:none;font-size:max(8px,9.5cqw);font-weight:800;line-height:1.35;padding:0 5cqw 0 2cqw;border-radius:99px;background:var(--c,#7a4fd6);color:#fff;pointer-events:none}
+.card u.boon em{font-style:normal}.card u.boon .item{width:15cqw;height:15cqw;min-width:11px;min-height:11px;image-rendering:pixelated}
 .card.facedown u.boon{display:none}
-@container (max-width:52px){.card u.boon{width:14cqw;height:14cqw;padding:0;font-size:0;bottom:24%}}
-.boonline{margin:6px 0;font-size:13px}.boonline b{background:#7a4fd6;color:#fff;border-radius:99px;padding:1px 8px;margin-right:4px;font-size:12px}
+@container (max-width:58px){.card u.boon{width:30cqw;height:30cqw;padding:0;justify-content:center;bottom:22%}.card u.boon em{display:none}.card u.boon .item{width:30cqw;height:30cqw}}
+.boonline{margin:6px 0;font-size:13px}.boonline b,.perkline b{display:inline-flex;align-items:center;gap:2px;background:var(--c,#7a4fd6);color:#fff;border-radius:99px;padding:0 9px 0 3px;margin-right:4px;font-size:12px}
+.item{image-rendering:pixelated;object-fit:contain}.boonline .item,.perkline .item{width:24px;height:24px}
 .dbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.dbar i{display:block;height:100%;background:#7a4fd6;transition:width .4s}
 .picks3{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:10px;justify-content:center;perspective:900px}
 .pick3{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;transition:translate .25s cubic-bezier(.2,1.6,.4,1),scale .25s,opacity .25s}
@@ -1168,13 +1170,42 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 .pickinfo{min-height:150px;text-align:center}.pickinfo h4{margin:4px 0}
 .dstrip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
 .dstrip>i{aspect-ratio:5/7;border-radius:8px;border:2px dashed var(--line)}
-.dstrip .card u.boon{display:block}
 .dstrip>i.later{display:grid;place-items:center;font-style:normal;color:var(--mute);opacity:.6}
-.boons{display:flex;flex-direction:column;gap:8px}
-.boons button{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card);color:var(--ink);border:2px solid #7a4fd6;border-radius:14px;padding:10px 12px}
-.boons small{color:var(--mute)}
-.perkline{font-size:13px;margin:8px 0}.perkline b{background:#7a4fd6;color:#fff;border-radius:99px;padding:1px 8px;margin-right:4px;font-size:12px}
-.plate.meid .perk{font-size:10px;font-weight:800;color:#7a4fd6;line-height:1.1;max-width:96px;text-align:center}.plate.meid .perk:empty{display:none}
+.boons{display:flex;flex-direction:column;gap:12px}
+.boons button{position:relative;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;text-align:left;overflow:hidden;color:var(--ink);
+  background:color-mix(in srgb,var(--c) 14%,var(--card));border:2px solid var(--c);border-radius:18px;padding:14px 12px;transition:translate .2s cubic-bezier(.2,1.6,.4,1)}
+.boons button:hover{translate:0 -3px}.boons button:active{scale:.98}
+.boons button::after{content:'';position:absolute;top:-20%;bottom:-20%;width:34px;left:-60px;background:rgba(255,255,255,.4);rotate:18deg;animation:sheen 3.4s ease-in-out infinite}
+.boons button:nth-child(2)::after{animation-delay:.45s}.boons button:nth-child(3)::after{animation-delay:.9s}
+@keyframes sheen{0%,55%{left:-60px}85%,100%{left:110%}}
+.boons span:not(.medal){display:flex;flex-direction:column;gap:2px;min-width:0}
+.boons b{font-size:16px;color:color-mix(in srgb,var(--c) 70%,var(--ink))}.boons small{color:var(--ink);opacity:.72;font-size:12.5px;line-height:1.35}
+.boons button>i{position:absolute;top:0;right:12px;font-style:normal;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.08em;background:var(--gold2);color:#3a2a00;border-radius:0 0 8px 8px;padding:1px 8px}
+.boons button.rare{border-color:var(--gold2);box-shadow:0 0 0 2px var(--c)}
+@media (min-width:900px) and (min-height:600px){
+  .boons{flex-direction:row;align-items:stretch;gap:16px}
+  .boons button{flex:1;grid-template-columns:1fr;grid-auto-rows:max-content;justify-items:center;text-align:center;padding:26px 16px}
+  .boons .medal{width:96px;height:96px}.boons .medal::before{inset:9px}.boons .medal .item{width:70px;height:70px}
+  .boons b{font-size:18px}
+}
+/* le médaillon : l'objet dans un hexagone à sa couleur, qui flotte */
+.medal{display:grid;place-items:center;width:62px;height:62px;flex:none;background:var(--c);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%);position:relative}
+.medal::before{content:'';position:absolute;inset:6px;border-radius:50%;background:rgba(255,255,255,.92)}
+.medal .item{position:relative;width:46px;height:46px;animation:hover 2.2s ease-in-out infinite}
+@keyframes hover{50%{translate:0 -4px}}
+.lg-head2{display:flex;gap:12px;align-items:center;border:2px solid var(--c);border-radius:18px;background:color-mix(in srgb,var(--c) 14%,var(--card));padding:12px;margin:10px 0}
+.lg-head2 h2{margin:0;font-size:19px}.lg-head2 p{margin:2px 0 0;font-size:13px}
+.medal.flying{position:fixed;z-index:80;pointer-events:none}
+/* « obtenu ! » : l'objet en grand, sur des rayons qui tournent */
+.got{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:#fff;background:color-mix(in srgb,var(--c) 82%,#14141c);overflow:hidden}
+.got .rays{position:absolute;left:50%;top:50%;width:220vmax;height:220vmax;translate:-50% -50%;background:repeating-conic-gradient(rgba(255,255,255,.13) 0 9deg,transparent 9deg 18deg);animation:spin 14s linear infinite}
+@keyframes spin{to{rotate:360deg}}
+.got>:not(.rays){position:relative}
+.got .medal{width:150px;height:150px}.got .medal::before{inset:14px}.got .medal .item{width:108px;height:108px}
+.got b{font-size:27px;line-height:1.15}.got small{font-size:15px;max-width:320px;line-height:1.4}
+.perkline{font-size:13px;margin:8px 0}
+.plate.meid .perk{display:flex;flex-direction:column;align-items:center;font-size:10px;font-weight:800;color:var(--c);line-height:1.1;max-width:96px;text-align:center}.plate.meid .perk:empty{display:none}
+.plate.meid .perk .item{width:26px;height:26px;animation:hover 2.2s ease-in-out infinite}
 .card.moving{outline:3px dashed #7a4fd6;outline-offset:2px}
 .table{overflow-x:clip}
 .card.ball .pic img{display:none}

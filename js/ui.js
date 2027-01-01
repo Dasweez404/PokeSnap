@@ -76,8 +76,8 @@ const typeTags = id => tagsFor(CARDS[id].types);
 const calledBy = c => c.tok === 'ball' ? '<p>Joue-la sur un lieu où tu as un Pokémon : elle fusionne avec lui et lui donne +1 PC.</p>' : `<p>Invoqué par ${esc(CARDS[c.id].name)}. Aucun talent.</p>`;
 const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'Énergie', stack:'Cumul', time:'Événement', rule:'Règle'};
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
-const augTag = a => PT.AUGS[a] ? `<u class="boon">${PT.AUGS[a].name}</u>` : '';
-const augLine = a => PT.AUGS[a] ? `<p class="boonline"><b>${PT.AUGS[a].name}</b> ${PT.AUGS[a].text}</p>` : '';
+const augTag = a => PT.AUGS[a] ? `<u class="boon" style="--c:${PT.AUGS[a].color}">${PT.itemIcon(PT.AUGS[a])}<em>${PT.AUGS[a].name}</em></u>` : '';
+const augLine = a => PT.AUGS[a] ? `<p class="boonline" style="--c:${PT.AUGS[a].color}"><b>${PT.itemIcon(PT.AUGS[a])}${PT.AUGS[a].name}</b> ${PT.AUGS[a].text}</p>` : '';
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${ownCls(id, pid)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
@@ -329,7 +329,8 @@ function draw(g, ev = {}) {
 
   const other = s.players[1];
   foeInfo(other);
-  $('#perk').textContent = PT.PERKS[s.players[0].perk]?.name || '';
+  const perk = PT.PERKS[s.players[0].perk], tag = $('#perk');
+  if (tag.dataset.v !== (perk?.name || '')) { tag.dataset.v = perk?.name || ''; tag.style.setProperty('--c', perk?.color || ''); tag.innerHTML = perk ? PT.itemIcon(perk) + perk.name : ''; }
   $('.table').classList.toggle('offline', online && !s.over && !duel.online());
   $('#foehand').innerHTML = '<u></u>'.repeat(other.hand.length);
   setText('#turn', `Tour ${s.turn}/${PT.TURNS}`);

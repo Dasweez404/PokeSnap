@@ -168,8 +168,59 @@ PT.League = ui => {
   const owned = (e, attr, cls = '') => cardHTML(e.id, {cls, aug:PT.AUGS[e.aug] && e.aug, power:CARDS[e.id].power + (e.lv || 0) + ({pow2:2, pow3:3}[e.aug] || 0),
     cost:Math.max(0, CARDS[e.id].cost - ({cost1:1, cost2:2}[e.aug] || 0)), attr:`data-peek="${e.id}" data-lv="${e.lv || 0}" ${e.aug ? `data-aug="${e.aug}"` : ''} ${attr || ''}`});
   const entry = (e, attr) => `<div class="slot">${owned(e, attr)}${e.lv ? `<strong class="lvtag">+${e.lv}</strong>` : ''}</div>`;
-  const perkLine = run => PT.PERKS[run.perk] ? `<p class="perkline"><b>${PT.PERKS[run.perk].name}</b> ${PT.PERKS[run.perk].text}</p>` : '';
-  const picks = (keys, set, action, attr) => `<div class="boons">${keys.map(k => `<button data-lg="${action}" data-${attr}="${k}"><b>${set[k].name}</b><small>${set[k].text}</small></button>`).join('')}</div>`;
+  const perkLine = run => { const a = PT.PERKS[run.perk]; return a ? `<p class="perkline" style="--c:${a.color}"><b>${PT.itemIcon(a)}${a.name}</b> ${a.text}</p>` : ''; };
+  const medal = a => `<span class="medal">${PT.itemIcon(a)}</span>`;
+  // les choix : une plaque par objet, à sa couleur
+  const picks = (keys, set, action, attr) => `<div class="boons">${keys.map(k => { const a = set[k];
+    return `<button class="${a.rare ? 'rare' : ''}" style="--c:${a.color}" data-lg="${action}" data-${attr}="${k}">${medal(a)}<span><b>${a.name}</b><small>${a.text}</small></span>${a.rare ? '<i>Rare</i>' : ''}</button>`; }).join('')}</div>`;
+  // les plaques arrivent en pivotant, puis leur objet surgit avec un anneau de sa couleur
+  function deal() {
+    const tiles = [...document.querySelectorAll('.boons button')];
+    tiles.forEach((t, i) => {
+      t.animate([{opacity:0, transform:'perspective(700px) rotateX(-80deg) translateY(30px) scale(.9)'}, {opacity:1, transform:'none'}],
+        {duration:FX.ms(560), delay:FX.ms(140 + i * 170), easing:'cubic-bezier(.2,1.5,.4,1)', fill:'backwards'});
+      t.querySelector('.medal').animate([{transform:'scale(0) rotate(-200deg)'}, {transform:'scale(1.25) rotate(12deg)', offset:.7}, {transform:'none'}],
+        {duration:FX.ms(620), delay:FX.ms(360 + i * 170), easing:'ease-out', fill:'backwards'});
+      setTimeout(() => { if (!t.isConnected) return; const at = FX.center(t.querySelector('.medal')); FX.ring(at.x, at.y, t.style.getPropertyValue('--c'), at.w * 1.1); FX.sound('pick'); }, FX.ms(620 + i * 170));
+    });
+    FX.sound('reveal');
+  }
+  // la plaque choisie s'avance, les autres tombent, et l'objet grandit au milieu de l'écran
+  async function celebrate(tile, a) {
+    const tiles = [...document.querySelectorAll('.boons button')], at = FX.center(tile.querySelector('.medal'));
+    FX.sound('up'); FX.buzz([20, 30, 60]);
+    FX.burst(at.x, at.y, a.color, 40, {power:320});
+    for (const t of tiles) if (t !== tile) t.animate([{}, {opacity:0, transform:`translateY(80px) rotate(${Math.random() * 14 - 7}deg) scale(.85)`}], {duration:FX.ms(340), fill:'forwards'});
+    tile.animate([{transform:'none'}, {transform:'scale(1.06)', offset:.4}, {transform:'scale(1.02)'}], {duration:FX.ms(420), fill:'forwards'});
+    const show = document.createElement('div');
+    show.className = 'got'; show.style.setProperty('--c', a.color);
+    show.innerHTML = `<div class="rays"></div>${medal(a)}<b>${a.name}</b><small>${a.text}</small>`;
+    document.body.append(show);
+    show.animate([{opacity:0}, {opacity:1}], {duration:FX.ms(220), delay:FX.ms(260), fill:'backwards'});
+    show.querySelector('.medal').animate([{transform:`translate(${at.x - innerWidth / 2}px,${at.y - innerHeight / 2}px) scale(.4)`}, {transform:'scale(1.15)', offset:.75}, {transform:'none'}],
+      {duration:FX.ms(620), delay:FX.ms(260), easing:'cubic-bezier(.3,1.2,.4,1)', fill:'backwards'});
+    await FX.wait(950);
+    FX.sound('win'); FX.confetti();
+    await FX.wait(850);
+    await show.animate([{opacity:1}, {opacity:0, transform:'scale(1.08)'}], {duration:FX.ms(260), fill:'forwards'}).finished.catch(() => {});
+    show.remove();
+  }
+  // l'objet quitte l'en-tête et vient se poser sur la carte
+  async function equip(card, a) {
+    const from = document.querySelector('.lg-head2 .medal'), s = from?.getBoundingClientRect(), t = card.getBoundingClientRect();
+    if (!s) return;
+    const fly = from.cloneNode(true);
+    fly.classList.add('flying'); fly.style.cssText = `--c:${a.color};left:${s.left}px;top:${s.top}px;width:${s.width}px;height:${s.height}px`;
+    document.body.append(fly);
+    const dx = t.left + t.width / 2 - s.left - s.width / 2, dy = t.top + t.height / 2 - s.top - s.height / 2;
+    FX.sound('drop');
+    await fly.animate([{transform:'none'}, {transform:`translate(${dx * .4}px,${dy * .4 - 70}px) scale(1.5) rotate(180deg)`, offset:.5}, {transform:`translate(${dx}px,${dy}px) scale(.5) rotate(360deg)`}],
+      {duration:FX.ms(620), easing:'cubic-bezier(.4,0,.5,1)', fill:'forwards'}).finished.catch(() => {});
+    fly.remove();
+    const at = FX.center(card);
+    FX.flash(a.color); FX.ring(at.x, at.y, a.color, at.w * 1.6); FX.burst(at.x, at.y, a.color, 30, {power:280}); FX.sound('up'); FX.buzz(40);
+    await card.animate([{transform:'none'}, {transform:'scale(1.18) rotateY(360deg)', filter:'brightness(1.8)', offset:.6}, {transform:'rotateY(360deg)'}], {duration:FX.ms(620)}).finished.catch(() => {});
+  }
   const deckGrid = (run, action) => `<div class="lg-deck">${run.deck.map(e => entry(e, action ? `data-lg="${action}"` : '')).join('')}</div>`;
   // un Pokémon proposé : la carte à gauche, son talent lisible à droite
   const offer = (id, action, label) => `<div class="offer">${owned({id}, `data-lg="${action}"`)}
@@ -217,7 +268,7 @@ PT.League = ui => {
   function perk(run, R) {
     if (!run.perks) run = update(r => { r.perks = perkOffers(); });
     show(`${back('regions', 'Les Ligues')}<h2>Ton avantage</h2><p class="muted">Il vaut pour toute l'aventure en ${R.name}.</p>${picks(run.perks, PT.PERKS, 'perk', 'perk')}`);
-    Juice.cascade(document.querySelectorAll('.boons button'), {y:40, step:110});
+    deal();
   }
   // ---- le draft : trois cartes, on en touche une pour la lire, puis on la prend ----
   function draft(run, R, fresh = true) {
@@ -287,7 +338,7 @@ PT.League = ui => {
     const badge = run.stage <= R.badges ? `${R.road[run.stage - 1].kind === 'ile' ? 'Sceau' : 'Badge'} ${run.stage}/${R.badges} obtenu !` : 'Étape franchie !';
     if (step?.take) return show(`${back('reward', 'Retour')}<h2>Qui laisse sa place ?</h2><p class="muted">Touche le Pokémon que ${esc(CARDS[step.take].name)} remplace.</p>${deckGrid(run, 'release')}`);
     if (step?.aug) { const ok = new Set(canEnchant(run, step.aug).map(e => e.id));
-      return show(`${back('reward', 'Retour')}<h2>${PT.AUGS[step.aug].name}</h2><p class="muted">${PT.AUGS[step.aug].text} Touche le Pokémon qui la reçoit (elle remplace son amélioration actuelle).</p>
+      return show(`${back('reward', 'Retour')}<div class="lg-head2" style="--c:${PT.AUGS[step.aug].color}">${medal(PT.AUGS[step.aug])}<div><h2>${PT.AUGS[step.aug].name}</h2><p>${PT.AUGS[step.aug].text}</p></div></div><p class="muted">Touche le Pokémon qui la reçoit (elle remplace son amélioration actuelle).</p>
         <div class="lg-deck">${run.deck.map(e => `<div class="slot ${ok.has(e.id) ? '' : 'no'}">${owned(e, 'data-lg="boonto"')}</div>`).join('')}</div>`); }
     if (step?.train) return show(`${back('reward', 'Retour')}<h2>Entraînement</h2><p class="muted">Touche le Pokémon qui gagne +${TRAIN} PC pour toute l'aventure (+${TRAIN_MAX} au plus).</p>${deckGrid(run, 'coach')}`);
     show(`${back('regions', 'Les Ligues')}<div class="lg-head"><h2>Victoire contre ${beaten.name}</h2>${hearts(run.lives)}</div>${badges(R, Math.min(run.stage, R.badges))}
@@ -296,7 +347,8 @@ PT.League = ui => {
       ${run.reward.grow ? '' : `<h3>Ou bien améliore une carte</h3>`}${run.reward.grow ? '' : run.mode === 'draft' ? picks((run.reward.enchant || []).filter(k => PT.AUGS[k]), PT.AUGS, 'aug', 'aug')
         : `<button class="btn gold big" data-lg="train">${icon('wand')} Entraîner un de tes Pokémon (+${TRAIN} PC)</button>`}
       ${run.reward.grow ? '' : '<button class="link" data-lg="skip">Ne rien prendre</button>'}`);
-    Juice.cascade(document.querySelectorAll('.league .offer, .boons button'), {y:40, step:110});
+    Juice.cascade(document.querySelectorAll('.league .offer'), {y:40, step:110});
+    deal();
   }
   function ending(run, R) {
     const won = run.over === 'won';
@@ -343,9 +395,14 @@ PT.League = ui => {
       if (d.lg === 'fight') return fight();
       if (d.lg === 'style') { style = d.style; return open(load().last); }
       if (d.lg === 'perk') {
-        update(r => choosePerk(r, d.perk));
-        FX.sound('up'); toast(`${PT.PERKS[d.perk].name} !`);
-        return open(run.region);
+        if (moving) return;
+        moving = true;
+        return celebrate(t, PT.PERKS[d.perk]).then(() => {
+          moving = false;
+          if (!t.isConnected) return;                    // l'écran a changé entre-temps
+          update(r => choosePerk(r, d.perk));
+          open(run.region);
+        });
       }
       if (d.lg === 'look') return look(run, +d.i);
       if (d.lg === 'draft') return take(run, +d.i);
@@ -366,9 +423,15 @@ PT.League = ui => {
       if (d.lg === 'boonto') {
         const id = +t.dataset.peek, key = step?.aug;
         if (!canEnchant(run, key).some(e => e.id === id)) return toast('Cette amélioration ne convient pas à ce Pokémon.');
-        update(r => { if (r.reward) enchant(r, key, id); });
-        step = null; FX.sound('up'); toast(`${CARDS[id].name} : ${PT.AUGS[key].name} !`);
-        return open(run.region);
+        if (moving) return;
+        moving = true;
+        return equip(t, PT.AUGS[key]).then(() => {
+          moving = false;
+          if (!t.isConnected) return;
+          update(r => { if (r.reward) enchant(r, key, id); });
+          step = null; toast(`${CARDS[id].name} : ${PT.AUGS[key].name} !`);
+          open(run.region);
+        });
       }
       if (d.lg === 'train') { step = {train:true}; return open(run.region); }
       if (d.lg === 'release' || d.lg === 'coach') {

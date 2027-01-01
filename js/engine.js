@@ -596,6 +596,18 @@ class Game {
     this.emit('end');
   }
 }
+// l'objet des jeux qui représente chacun, et sa couleur
+const dress = (set, list) => list.trim().split(/\s+/).forEach(x => { const [key, item, color] = x.split(':'); Object.assign(set[key], {item, color:'#' + color}); });
+dress(AUGS, `double:life-orb:d6453d topdeck:exp-share:3f8fd8 six:master-ball:7a4fd6 phenix:sacred-ash:ee7a1f festin:leftovers:c2562f
+  encore:metronome:5a6ac8 crowd:amulet-coin:c9971c fresh:oran-berry:3567c9 squad:friend-ball:2f9e5b boomerang:escape-rope:a9762f
+  twice:choice-specs:4a63c9 recruit:dowsing-machine:2b8fa3 hunter:razor-claw:5b4a78 surplus:protein:d2477a mobile:bicycle:2f8fd0
+  nest:oval-stone:8a8f99 rent:nugget:d19a13 opener:quick-ball:1d8ec2 combo:lucky-punch:e0567a shift:town-map:4c9a55 dancer:swift-wing:5f8fe0
+  recall:heal-ball:d85a9a cost1:float-stone:7c93a8 cost2:air-balloon:d94b5c pow2:muscle-band:c98a1b pow3:macho-brace:a8541f`);
+dress(PERKS, `petits:eviolite:7a4fd6 montee:rare-candy:3f7fe0 nurserie:lucky-egg:d99a2b cordee:quick-claw:c2562f vents:pretty-wing:4aa3c9
+  cadeau:cherish-ball:d6453d duo:destiny-knot:d2477a centrale:thunder-stone:c9a014 rampe:shiny-stone:1fa78b sac:poke-ball:e33444
+  regime:x-attack:e0662a rappel:poke-flute:4c9a55 champion:kings-rock:c9971c distorsion:griseous-orb:5b4a78`);
+
 PT.Game = Game; PT.AUGS = AUGS; PT.PERKS = PERKS; PT.BALL = BALL;
+PT.itemIcon = a => a ? `<img class="item" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${a.item}.png" alt="" draggable="false" onerror="this.style.visibility='hidden'">` : '';
 PT.HAND_MAX = HAND_MAX; PT.TURNS = TURNS; PT.MEGA_BONUS = MEGA_BONUS;
 })();
