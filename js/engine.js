@@ -4,6 +4,16 @@
 const {CARDS, LOCS, A, STRONG, CASTFORM, TOKENS} = PT;
 const PLAIN = {name:'', list:[]};   // talent d'un invoqué : aucun
 const HAND_MAX = 7, TURNS = 6, MEGA_BONUS = 4;
+// Bonus de draft : portés par la carte (`b`), ils ne viennent que de la Ligue en mode Draft.
+const when = w => d => A[d.key].list.some(q => q.when === w);
+const BOONS = {
+  eco:{name:'Économe', text:'Coûte 1 Énergie de moins.', ok:d => d.cost >= 2},
+  fort:{name:'Robuste', text:'+2 PC.', ok:() => true},
+  solo:{name:'Solitaire', text:'PC de base doublés tant qu\'il est seul de ton camp sur son lieu.', ok:d => d.power >= 2},
+  tard:{name:'Finisseur', text:'+4 PC s\'il est joué au tour 5 ou 6.', ok:d => d.cost >= 2},
+  rappel:{name:'Revanche', text:'Effet d\'Arrivée doublé si tu es mené sur le lieu où il arrive.', ok:when('A')},
+  acharne:{name:'Acharné', text:'Effet de fin de tour doublé si tu mènes sur son lieu.', ok:when('F')},
+};
 // Les PC ne sont pas des points de vie : ils montent et descendent (même sous zéro).
 // Seuls les effets qui le disent détruisent une carte.
 
@@ -15,7 +25,7 @@ class Game {
     const g = new Game(s);
     for (const l of g.shuffle(LOCS.map((_, i) => i)).slice(0, 3)) s.lanes.push({loc:l, open:false, fl:{}, cards:[[], []]});
     // det : Pokémon détruits ; disc : cartes défaussées ; lost, tossed, moves : compteurs de la partie
-    s.players = decks.map((d, p) => ({deck:g.shuffle(d.map(e => e.id ? g.make(e.id, p, e.lv) : g.make(e, p))), hand:[], det:[], disc:[], lost:0, tossed:0, moves:0, energy:0, next:0, mega:false}));
+    s.players = decks.map((d, p) => ({deck:g.shuffle(d.map(e => e.id ? g.make(e.id, p, e.lv, e.b) : g.make(e, p))), hand:[], det:[], disc:[], lost:0, tossed:0, moves:0, energy:0, next:0, mega:false}));
     g.draw(0, 3); g.draw(1, 3);
     g.startTurn();
     return g;
@@ -34,7 +44,7 @@ class Game {
   shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   pick(a) { return a.length ? a[Math.floor(this.rand() * a.length)] : null; }
   // `lv` : PC permanents (entraînement dans la Ligue, niveau du dresseur adverse)
-  make(id, p, lv) { return {u:++this.s.uid, id, p, lane:-1, mod:0, st:{}, fl:{}, off:0, mega:null, ...(lv && {lv})}; }
+  make(id, p, lv, b) { return {u:++this.s.uid, id, p, lane:-1, mod:0, st:{}, fl:{}, off:0, mega:null, ...(lv && {lv}), ...(b && {b})}; }
   // journal de la partie : texte, camp concerné (s'il y en a un), tour
   // `other` : ce que l'adversaire du camp `p` lit à la place (ce qui doit lui rester caché)
   say(t, p, other) { this.s.log.push({t, p, n:this.s.turn, ...(other && {other})}); }
@@ -43,8 +53,10 @@ class Game {
   name(c) { return c.mega ? c.mega.name : this.card(c).name; }
   typesOf(c) { return this.card(c).types; }
   ability(c) { return c.tok ? PLAIN : A[CARDS[c.id].key]; }
-  cost(c) { return Math.max(0, this.card(c).cost - c.off); }
-  base(c) { return this.card(c).power + (c.lv || 0); }
+  cost(c) { return Math.max(0, this.card(c).cost - c.off - (c.b === 'eco' ? 1 : 0)); }
+  base(c) { return this.card(c).power + (c.lv || 0) + (c.b === 'fort' ? 2 : 0); }
+  // les bonus qui ne valent qu'en jeu
+  boonPower(c) { return c.b === 'solo' && this.side(c.p, c.lane).length === 1 ? this.card(c).power : c.b === 'tard' && c.fl.late ? 4 : 0; }
   weakTo(c, atk) { return atk.some(a => (STRONG[a] || []).some(t => this.typesOf(c).includes(t))); }
   loc(i) { return this.s.lanes[i].open ? LOCS[this.s.lanes[i].loc] : null; }
   cap(i) { return this.loc(i)?.cap ?? 4; }
@@ -84,6 +96,7 @@ class Game {
     if (c.lane < 0) return v;
     const form = this.formOf(c);
     if (form) v += form.bonus;
+    v += this.boonPower(c);
     const l = this.loc(c.lane);
     if (l?.power) v += l.power(this, c);
     const ab = this.ability(c);
@@ -105,11 +118,13 @@ class Game {
     const rows = [['Base', this.card(c).power]];
     const add = (why, n) => { if (!n) return; const e = rows.find(r => r[0] === why); if (e) e[1] += n; else rows.push([why, n]); };
     add(c.p ? 'Niveau du dresseur' : 'Entraînement', c.lv);
+    add('Bonus ' + BOONS.fort.name, c.b === 'fort' ? 2 : 0);
     add('Méga-Évolution', c.mega ? MEGA_BONUS : 0);
     for (const [why, n] of c.log || []) add(why === this.name(c) ? 'Son talent' : why, n);
     if (c.lane < 0) return rows;
     const form = this.formOf(c);
     if (form) add('Forme ' + form.name, form.bonus);
+    if (c.b) add('Bonus ' + BOONS[c.b].name, this.boonPower(c));
     const l = this.loc(c.lane);
     if (l?.power) add(l.name, l.power(this, c));
     const ab = this.ability(c);
@@ -334,6 +349,8 @@ class Game {
     if (this.cost(c) > pl.energy || !this.canPlay(p, c, i)) return false;
     pl.energy -= this.cost(c);
     pl.hand.splice(k, 1);
+    const behind = this.leader(i) === 1 - p;                 // avant qu'il ne pose ses PC
+    if (this.s.turn >= 5) c.fl.late = 1;
     this.side(p, i).filter(x => x.id === 964).forEach(x => { x.fl.joined = 1; });
     this.place(c, p, i);
     const waiting = pl.prep || [];       // ce que les cartes précédentes lui ont préparé
@@ -345,7 +362,7 @@ class Game {
     if (l?.enter) { this.as(l.name, () => l.enter(this, c, i)); this.emit('loc', {lane:i}); }
     const ab = this.ability(c);
     if (ab.arrive && c.lane >= 0 && !this.muted(c)) {
-      const twice = this.alliesHere(c).some(x => this.ability(x).echo && !this.muted(x));
+      const twice = (c.b === 'rappel' && behind) || this.alliesHere(c).some(x => this.ability(x).echo && !this.muted(x));
       this.trigger(c, ab.arrive, 'A');
       if (twice && c.lane >= 0 && !this.muted(c)) this.trigger(c, ab.arrive, 'A');
     }
@@ -372,7 +389,9 @@ class Game {
     }
     for (const p of order) for (const c of this.board(p).slice()) {
       const ab = this.ability(c);
-      if (ab.end && c.lane >= 0 && !this.muted(c)) this.trigger(c, ab.end, 'F');
+      if (!ab.end || c.lane < 0 || this.muted(c)) continue;
+      this.trigger(c, ab.end, 'F');
+      if (c.b === 'acharne' && c.lane >= 0 && this.winning(p, c.lane) && !this.muted(c)) this.trigger(c, ab.end, 'F');
     }
     for (const p of order) for (const c of this.s.players[p].hand.slice()) this.as(this.name(c), () => this.ability(c).hand?.(this, c));
     for (let i = 0; i < 3; i++) if (this.loc(i)?.end) { this.as(this.loc(i).name, () => this.loc(i).end(this, i)); this.emit('loc', {lane:i}); }
@@ -403,6 +422,6 @@ class Game {
     this.emit('end');
   }
 }
-PT.Game = Game;
+PT.Game = Game; PT.BOONS = BOONS;
 PT.HAND_MAX = HAND_MAX; PT.TURNS = TURNS; PT.MEGA_BONUS = MEGA_BONUS;
 })();

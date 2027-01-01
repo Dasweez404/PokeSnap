@@ -1154,3 +1154,24 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 .account{display:flex;flex-direction:column;gap:10px;text-align:left}
 .account p{margin:0;font-size:12.5px;color:var(--mute)}.account .accerr{color:var(--red);font-weight:700}.accerr:empty{display:none}
 .account input{font-size:16px}
+
+/* ============ draft et bonus ============ */
+.card u.boon{position:absolute;left:50%;translate:-50%;bottom:22%;z-index:4;white-space:nowrap;text-decoration:none;font-size:max(8px,10cqw);font-weight:800;line-height:1.35;padding:0 6cqw;border-radius:99px;background:#7a4fd6;color:#fff;pointer-events:none}
+.card.facedown u.boon{display:none}
+@container (max-width:52px){.card u.boon{width:14cqw;height:14cqw;padding:0;font-size:0;bottom:24%}}
+.boonline{margin:6px 0;font-size:13px}.boonline b{background:#7a4fd6;color:#fff;border-radius:99px;padding:1px 8px;margin-right:4px;font-size:12px}
+.dbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.dbar i{display:block;height:100%;background:#7a4fd6;transition:width .4s}
+.picks3{display:grid;grid-template-columns:repeat(3,minmax(0,150px));gap:10px;justify-content:center;perspective:900px}
+.pick3{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;transition:translate .25s cubic-bezier(.2,1.6,.4,1),scale .25s,opacity .25s}
+.picks3.has .pick3{opacity:.55}.picks3.has .pick3.on{opacity:1;translate:0 -8px;scale:1.07}
+.pick3.on .card{box-shadow:0 0 0 4px var(--gold2)}
+.pickinfo{min-height:150px;text-align:center}.pickinfo h4{margin:4px 0}
+.dstrip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.dstrip>i{aspect-ratio:5/7;border-radius:8px;border:2px dashed var(--line)}
+.dstrip .card u.boon{display:block}
+.dstrip>i.later{display:grid;place-items:center;font-style:normal;color:var(--mute);opacity:.6}
+.boons{display:flex;flex-direction:column;gap:8px}
+.boons button{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card);color:var(--ink);border:2px solid #7a4fd6;border-radius:14px;padding:10px 12px}
+.boons small{color:var(--mute)}
+.lg-deck .slot.no{opacity:.35}
+@media (orientation:landscape) and (min-width:1000px) and (min-height:600px){.panel.league{max-width:720px;display:flex}.picks3{grid-template-columns:repeat(3,minmax(0,180px));gap:22px}.dstrip{grid-template-columns:repeat(12,minmax(0,1fr))}}

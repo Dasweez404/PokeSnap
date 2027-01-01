@@ -76,11 +76,13 @@ const typeTags = id => tagsFor(CARDS[id].types);
 const calledBy = c => `<p>Invoqué par ${esc(CARDS[c.id].name)}. Aucun talent.</p>`;
 const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'Énergie', stack:'Cumul', time:'Événement', rule:'Règle'};
 const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
+const boonTag = b => b ? `<u class="boon">${PT.BOONS[b].name}</u>` : '';
+const boonLine = b => b ? `<p class="boonline"><b>${PT.BOONS[b].name}</b> ${PT.BOONS[b].text}</p>` : '';
 function cardHTML(id, o = {}) {
   const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${ownCls(id, pid)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
     <em></em><div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, o.base ?? d.power)}">${pow}</b>
-    <i></i><span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
+    <i></i>${boonTag(o.boon)}<span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
 }
 const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
 const STATUS = {
@@ -235,6 +237,7 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   n.querySelector('span strong').textContent = m?.name || d.name;
   n.querySelector('span small').textContent = c.tok ? 'Invoqué' : A[c.id].name;
   if (downs.has(c.u)) n.classList.add('facedown');
+  if (c.b && !n.querySelector('.boon')) n.querySelector('i').insertAdjacentHTML('afterend', boonTag(c.b));
   const gained = status.split(' ').filter(x => x && !before.status.includes(x));
   return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null, status:gained[0] || (before.status && !status ? 'heal' : null)};
 }
@@ -1126,10 +1129,11 @@ function showPeek(target) {
     const base = c ? view.base(c) : d.power + (+target.dataset.lv || 0);      // `lv` : deck d'aventure entraîné
     const power = !c ? base : c.lane >= 0 ? view.power(c) : base + c.mod;
     const art = c?.tok ? {pid:d.pid, name:d.name, base, cost:d.cost} : {pid:c?.mega?.pid || form?.pid, name:c?.mega?.name, base};
-    html = cardHTML(id, {power, ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
+    const boon = c ? c.b : target.dataset.boon;
+    html = cardHTML(id, {power, boon, cost:c ? view.cost(c) : CARDS[id].cost - (boon === 'eco' ? 1 : 0), ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
       ${c?.tok ? calledBy(c) : `<h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}`}${statusLines(c)}
       ${form ? `<p><b>Forme ${esc(form.name)}</b> active</p>` : d.form ? `<p><b>Forme :</b> ${esc(d.form.text)}</p>` : ''}
-      ${c ? breakdown(view, c) : base > d.power ? `<p class="good">+${base - d.power} PC d'entraînement</p>` : ''}</div>`;
+      ${boonLine(boon)}${c ? breakdown(view, c) : base > d.power ? `<p class="good">+${base - d.power} PC d'entraînement</p>` : ''}</div>`;
   }
   hidePeek();
   peekBox = el(`<div class="peek">${html}</div>`);

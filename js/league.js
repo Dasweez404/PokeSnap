@@ -4,6 +4,9 @@
 'use strict';
 const {CARDS, TYPES, Bot} = PT;
 const LIVES = 3, TRAIN = 2, TRAIN_MAX = 6;
+// Draft : on part à huit (le partenaire et sept choix), les quatre places restantes se gagnent une victoire à la fois.
+// CURVE : le coût proposé à chaque choix, pour une courbe jouable.
+const CURVE = [2, 1, 3, 2, 1, 3, 2], START = CURVE.length + 1;
 
 // le titre de chaque étape du parcours
 const KINDS = {arene:'Arène', ile:'Tour des Îles', conseil:'Conseil 4', coupe:'Coupe des Champions', maitre:'Maître'};
@@ -40,6 +43,31 @@ function newRun(name, starter, rand = Math.random) {
   while (ids.length < 12) add(pool(R).filter(c => c.cost <= 3));
   return {region:name, stage:0, lives:LIVES, deck:ids.map(id => ({id, lv:0})), reward:null, match:null, over:null};
 }
+// ---------- le draft ----------
+const shuffled = (a, rand) => a.map(x => [rand(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+const boonFor = (id, rand) => pickOne(Object.keys(PT.BOONS).filter(k => PT.BOONS[k].ok(CARDS[id])), rand);
+// trois cartes au coût prévu ; au moins une porte un bonus, et le premier choix offre une Méga
+function draftOffers(run, rand) {
+  const R = BY_NAME[run.region], owned = new Set(run.deck.map(e => e.id)), cost = CURVE[run.deck.length - 1], out = [];
+  const add = list => { const free = list.filter(c => !owned.has(c.id) && !out.includes(c.id)); if (free.length) out.push(fromRegion(R, free, rand).id); };
+  if (run.deck.length === 1) add(pool(R).filter(c => c.cost <= 3 && c.megas.length));
+  for (let k = 0; out.length < 3 && k < 20; k++) add(pool(R).filter(c => c.cost === cost));
+  const sure = Math.floor(rand() * out.length);
+  return shuffled(out.map((id, i) => i === sure || rand() < .35 ? {id, b:boonFor(id, rand)} : {id}), rand);
+}
+function newDraft(name, starter, rand = Math.random) {
+  const run = {region:name, mode:'draft', stage:0, lives:LIVES, deck:[{id:starter, lv:0}], reward:null, match:null, over:null};
+  run.draft = {offers:draftOffers(run, rand)};
+  return run;
+}
+function draftPick(run, i, rand = Math.random) {
+  const pick = run.draft?.offers[i];
+  if (!pick) return;
+  run.deck.push({...pick, lv:0});
+  run.draft = run.deck.length < START ? {offers:draftOffers(run, rand)} : null;
+}
+const canEnchant = (run, key) => run.deck.filter(e => e.b !== key && PT.BOONS[key].ok(CARDS[e.id]));
+const enchant = (run, key, id) => { run.deck.find(x => x.id === id).b = key; run.reward = null; };
 const stageOf = run => BY_NAME[run.region].road[run.stage];
 // la difficulté monte le long du parcours : niveau du bot, taille de ses Pokémon, PC en plus ou en moins
 function tier(run) {
@@ -55,7 +83,13 @@ function foeDeck(run, rand = Math.random) {
     const small = Object.values(CARDS).filter(c => c.cost <= cap && !deck.includes(c.id)), themed = small.filter(c => c.types.includes(t.type));
     deck[i] = pickOne(themed.length ? themed : small, rand).id;
   }
-  return deck.map(id => ({id, lv}));
+  const out = deck.map(id => ({id, lv}));
+  // face à un deck drafté, les dresseurs des dernières étapes ont aussi leurs bonus
+  if (run.mode === 'draft') {
+    const boons = Math.floor(run.stage / (BY_NAME[run.region].road.length - 1) * 4);
+    for (const e of shuffled(out, rand).slice(0, boons)) e.b = boonFor(e.id, rand);
+  }
+  return out;
 }
 // trois Pokémon à capturer : un du dresseur battu, un du type que vous jouez le plus, et de la surprise
 function offers(run, rand = Math.random) {
@@ -84,13 +118,20 @@ function settle(run, winner, rand = Math.random) {
     // Centre Pokémon : une vie rendue à mi-parcours et après le dernier badge
     run.healed = (run.stage === Math.ceil(R.badges / 2) || run.stage === R.badges) && run.lives < LIVES;
     if (run.healed) run.lives++;
-    run.reward = {offers:offers(run, rand)};
+    run.reward = {offers:offers(run, rand), ...(run.deck.length < 12 && {grow:true})};
+    if (run.mode === 'draft') Object.assign(run.reward, {b:run.reward.offers.map(id => boonFor(id, rand)),
+      enchant:run.reward.grow ? [] : shuffled(Object.keys(PT.BOONS).filter(k => canEnchant(run, k).length), rand).slice(0, 3)});
   } else if (winner === 1 && --run.lives <= 0) run.over = 'lost';
 }
-const capture = (run, id, out) => { run.deck = run.deck.map(e => e.id === out ? {id, lv:0} : e); run.reward = null; };
+// tant que le deck n'est pas complet la carte s'ajoute, ensuite elle en remplace une
+const capture = (run, id, out, b) => {
+  const entry = {id, lv:0, ...(b && {b})};
+  run.deck = run.deck.length < 12 ? [...run.deck, entry] : run.deck.map(e => e.id === out ? entry : e);
+  run.reward = null;
+};
 const train = (run, id) => { const e = run.deck.find(x => x.id === id); e.lv = Math.min(TRAIN_MAX, e.lv + TRAIN); run.reward = null; };
 
-PT.LeagueRules = {REGIONS, BY_NAME, KINDS, LIVES, TRAIN, TRAIN_MAX, newRun, stageOf, tier, foeDeck, offers, settle, capture, train};
+PT.LeagueRules = {REGIONS, BY_NAME, KINDS, LIVES, TRAIN, TRAIN_MAX, newRun, stageOf, tier, foeDeck, offers, settle, capture, train, newDraft, draftPick, enchant, canEnchant, CURVE, START};
 
 // ---------- écrans ----------
 PT.League = ui => {
@@ -99,10 +140,11 @@ PT.League = ui => {
   const load = () => { const s = store.get('league', null); return s?.v === 1 ? s : {v:1, runs:{}, trophies:{}, last:null}; };
   const save = s => store.set('league', s);
   // l'aventure d'une région, ou null ; une sauvegarde devenue illisible est abandonnée
-  const runOf = (s, name) => { const r = s.runs[name]; return r && BY_NAME[name] && r.deck?.length === 12 && r.deck.every(e => CARDS[e.id]) && (r.over || BY_NAME[name].road[r.stage]) ? r : null; };
+  const runOf = (s, name) => { const r = s.runs[name]; return r && BY_NAME[name] && (r.draft ? r.deck?.length < START && r.draft.offers?.every(o => CARDS[o.id]) : r.mode === 'draft' ? r.deck?.length >= START && r.deck.length <= 12 : r.deck?.length === 12) && r.deck.every(e => CARDS[e.id]) && (r.over || BY_NAME[name].road[r.stage]) ? r : null; };
   const current = () => { const s = load(); return s.last ? runOf(s, s.last) : null; };
   const update = change => { const s = load(), run = runOf(s, s.last); if (run) { change(run, s); save(s); } return run; };
-  let step = null;          // récompense en cours de choix : {take:id} ou {train:true}
+  let step = null;          // récompense en cours de choix : {take:id, b}, {train:true} ou {boon}
+  let style = 'classic', chosen = null, moving = false;     // façon de jouer, et la carte en vue pendant le draft
 
   const hearts = n => `<span class="hearts" aria-label="${n} vies">${Array.from({length:LIVES}, (_, i) => `<i class="${i < n ? 'on' : ''}">${icon('heart')}</i>`).join('')}</span>`;
   // badges dessinés pour ce jeu : une forme par étape, à la couleur du type du champion
@@ -111,11 +153,15 @@ PT.League = ui => {
   const colorOf = id => Trainers.color(Trainers.get(id));
   const badges = (R, won) => `<div class="badges">${R.road.slice(0, R.badges).map((s, i) =>
     `<svg viewBox="0 0 24 24" class="${i < won ? 'won' : ''}" style="--c:${colorOf(s.id)}" aria-label="Badge ${i + 1}${i < won ? ' obtenu' : ''}"><polygon points="${SHAPES[i % SHAPES.length]}"/></svg>`).join('')}</div>`;
-  const entry = (e, attr) => `<div class="slot">${cardHTML(e.id, {power:CARDS[e.id].power + e.lv, attr:`data-peek="${e.id}" data-lv="${e.lv}" ${attr || ''}`})}${e.lv ? `<strong class="lvtag">+${e.lv}</strong>` : ''}</div>`;
+  // une carte telle que le deck la possède : entraînement et bonus compris
+  const owned = (e, attr, cls = '') => cardHTML(e.id, {cls, boon:e.b, power:CARDS[e.id].power + (e.lv || 0) + (e.b === 'fort' ? 2 : 0),
+    cost:CARDS[e.id].cost - (e.b === 'eco' ? 1 : 0), attr:`data-peek="${e.id}" data-lv="${e.lv || 0}" ${e.b ? `data-boon="${e.b}"` : ''} ${attr || ''}`});
+  const entry = (e, attr) => `<div class="slot">${owned(e, attr)}${e.lv ? `<strong class="lvtag">+${e.lv}</strong>` : ''}</div>`;
+  const boonLine = key => key ? `<p class="boonline"><b>${PT.BOONS[key].name}</b> ${PT.BOONS[key].text}</p>` : '';
   const deckGrid = (run, action) => `<div class="lg-deck">${run.deck.map(e => entry(e, action ? `data-lg="${action}"` : '')).join('')}</div>`;
   // un Pokémon proposé : la carte à gauche, son talent lisible à droite
-  const offer = (id, action, label) => `<div class="offer">${cardHTML(id, {attr:`data-peek="${id}" data-lg="${action}"`})}
-    <div><h4>${esc(CARDS[id].name)}<small>Coût ${CARDS[id].cost} · ${CARDS[id].power} PC</small></h4><div>${typeTags(id)}</div>${talentLines(id).join('')}
+  const offer = (id, action, label, b) => `<div class="offer">${owned({id, b}, `data-lg="${action}"`)}
+    <div><h4>${esc(CARDS[id].name)}<small>Coût ${CARDS[id].cost} · ${CARDS[id].power} PC</small></h4><div>${typeTags(id)}</div>${boonLine(b)}${talentLines(id).join('')}
     <button class="btn primary" data-lg="${action}" data-mon="${id}">${label}</button></div></div>`;
   const back = (to, label) => `<button class="btn back" ${to === 'home' ? 'data-go="home"' : `data-lg="${to}"`}>‹ ${label}</button>`;
 
@@ -142,14 +188,66 @@ PT.League = ui => {
     const run = runOf(s, name), R = BY_NAME[name];
     if (!run) return begin(R);
     if (run.over) return ending(run, R);
+    if (run.draft) return draft(run, R);
     if (run.reward) return reward(run, R);
     road(run, R);
   }
   function begin(R) {
     show(`${back('regions', 'Les Ligues')}<h2>Ligue de ${R.name}</h2>${badges(R, 0)}
-      <p class="muted">${R.road.length} duels. Tu pars avec un partenaire et onze Pokémon modestes. Chaque victoire : capture un Pokémon, ou entraîne l'un des tiens.</p>
+      <div class="seg">${[['classic', 'Classique'], ['draft', 'Draft']].map(([k, l]) => `<button class="${style === k ? 'on' : ''}" data-lg="style" data-style="${k}">${l}</button>`).join('')}</div>
+      <p class="muted">${style === 'draft' ? `${R.road.length} duels. Tu pars avec ${START} cartes, choisies une sur trois, et certaines portent un bonus. Tes ${12 - START} premières victoires en ajoutent une chacune ; ensuite tu remplaces une carte, ou tu en renforces une.`
+        : `${R.road.length} duels. Tu pars avec un partenaire et onze Pokémon modestes. Chaque victoire : capture un Pokémon, ou entraîne l'un des tiens.`}</p>
       <h3>Choisis ton partenaire</h3>
       ${R.starters.map(id => offer(id, 'starter', 'Partir avec lui')).join('')}`);
+  }
+  // ---- le draft : trois cartes, on en touche une pour la lire, puis on la prend ----
+  function draft(run, R, fresh = true) {
+    const offers = run.draft.offers, n = run.deck.length;
+    if (fresh) chosen = null;
+    show(`${back('regions', 'Les Ligues')}<div class="lg-head"><h2>Draft · ${n}/${START - 1}</h2><span class="muted">Coût ${CURVE[n - 1]}</span></div>
+      <div class="dbar"><i style="width:${(n - 1) / (START - 1) * 100}%"></i></div>
+      <div class="picks3">${offers.map((o, i) => `<div class="pick3">${owned(o, `data-lg="look" data-i="${i}"`)}</div>`).join('')}</div>
+      <div class="pickinfo"><p class="muted">Touche une carte pour la lire.</p></div>
+      <h3>Ton deck <small>${n}/${START}, puis ${12 - START} à gagner</small></h3><div class="dstrip">${run.deck.map(e => owned(e)).join('')}${'<i></i>'.repeat(START - n) + '<i class="later">＋</i>'.repeat(12 - START)}</div>`);
+    if (!fresh) return;
+    // les trois cartes arrivent en se retournant, l'une après l'autre
+    document.querySelectorAll('.pick3').forEach((p, i) => p.animate(
+      [{opacity:0, transform:'translateY(-60px) rotateY(180deg) scale(.7)'}, {opacity:1, transform:'none'}],
+      {duration:FX.ms(520), delay:FX.ms(i * 110), easing:'cubic-bezier(.2,1.3,.4,1)', fill:'backwards'}));
+    FX.sound('reveal');
+  }
+  function look(run, i) {
+    const o = run.draft.offers[i], cards = [...document.querySelectorAll('.pick3')];
+    if (chosen === i) return take(run, i);
+    chosen = i;
+    cards.forEach((p, k) => p.classList.toggle('on', k === i));
+    document.querySelector('.picks3').classList.add('has');
+    const box = document.querySelector('.pickinfo');
+    box.innerHTML = `<h4>${esc(CARDS[o.id].name)}</h4><div>${typeTags(o.id)}</div>${boonLine(o.b)}${talentLines(o.id).join('')}<button class="btn primary big" data-lg="draft" data-i="${i}">Prendre</button>`;
+    box.animate([{opacity:0, translate:'0 14px'}, {opacity:1, translate:'0 0'}], {duration:FX.ms(240), easing:'ease-out'});
+    FX.sound('pick'); FX.buzz(10);
+  }
+  // la carte choisie vole jusqu'au deck, les deux autres tombent
+  async function take(run, i) {
+    if (moving) return;
+    moving = true;
+    const cards = [...document.querySelectorAll('.pick3')], card = cards[i].querySelector('.card'), slot = document.querySelector('.dstrip i');
+    FX.sound('drop'); FX.buzz(20);
+    cards[i].style.cssText = 'position:relative;z-index:30;opacity:1';
+    document.querySelector('.pickinfo').animate([{}, {opacity:0}], {duration:FX.ms(200), fill:'forwards'});
+    const runs = cards.filter((_, k) => k !== i).map(p => p.animate([{}, {opacity:0, transform:'translateY(60px) scale(.8) rotate(8deg)'}], {duration:FX.ms(260), fill:'forwards'}));
+    if (slot) {
+      const a = card.getBoundingClientRect(), b = slot.getBoundingClientRect();
+      runs.push(card.animate([{transform:'none'}, {transform:'translateY(-18px) scale(1.12)', offset:.25},
+        {transform:`translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height / 2 - a.top - a.height / 2}px) scale(${b.width / a.width})`}],
+        {duration:FX.ms(480), easing:'cubic-bezier(.5,0,.3,1)', fill:'forwards'}));
+    }
+    await Promise.all(runs.map(x => x.finished.catch(() => {})));
+    moving = false;
+    if (!card.isConnected) return;                       // l'écran a changé pendant le vol
+    const next = update(r => draftPick(r, i));
+    open(next.region);
+    if (!next.draft) { FX.sound('win'); FX.confetti(); toast('Deck prêt : à toi la Ligue !'); Juice.cascade(document.querySelectorAll('.lg-deck .slot'), {step:60, y:30}); }
   }
   function road(run, R) {
     const next = R.road[run.stage], t = Trainers.get(next.id);
@@ -169,12 +267,17 @@ PT.League = ui => {
     const beaten = Trainers.get(R.road[run.stage - 1].id);
     const badge = run.stage <= R.badges ? `${R.road[run.stage - 1].kind === 'ile' ? 'Sceau' : 'Badge'} ${run.stage}/${R.badges} obtenu !` : 'Étape franchie !';
     if (step?.take) return show(`${back('reward', 'Retour')}<h2>Qui laisse sa place ?</h2><p class="muted">Touche le Pokémon que ${esc(CARDS[step.take].name)} remplace.</p>${deckGrid(run, 'release')}`);
+    if (step?.boon) { const ok = new Set(canEnchant(run, step.boon).map(e => e.id));
+      return show(`${back('reward', 'Retour')}<h2>${PT.BOONS[step.boon].name}</h2><p class="muted">${PT.BOONS[step.boon].text} Touche le Pokémon qui le reçoit (il remplace son bonus actuel).</p>
+        <div class="lg-deck">${run.deck.map(e => `<div class="slot ${ok.has(e.id) ? '' : 'no'}">${owned(e, 'data-lg="boonto"')}</div>`).join('')}</div>`); }
     if (step?.train) return show(`${back('reward', 'Retour')}<h2>Entraînement</h2><p class="muted">Touche le Pokémon qui gagne +${TRAIN} PC pour toute l'aventure (+${TRAIN_MAX} au plus).</p>${deckGrid(run, 'coach')}`);
     show(`${back('regions', 'Les Ligues')}<div class="lg-head"><h2>Victoire contre ${beaten.name}</h2>${hearts(run.lives)}</div>${badges(R, Math.min(run.stage, R.badges))}
       <p class="won">${badge}${run.healed ? ' Le Centre Pokémon te rend une vie.' : ''}</p>
-      <h3>Capture un Pokémon</h3>${run.reward.offers.map(id => offer(id, 'take', 'Capturer')).join('')}
-      <h3>Ou bien</h3><button class="btn gold big" data-lg="train">${icon('wand')} Entraîner un de tes Pokémon (+${TRAIN} PC)</button>
-      <button class="link" data-lg="skip">Ne rien prendre</button>`);
+      <h3>${run.reward.grow ? `Ajoute un Pokémon à ton deck (${run.deck.length + 1}/12)` : 'Capture un Pokémon'}</h3>${run.reward.offers.map((id, i) => offer(id, 'take', run.reward.grow ? 'Ajouter' : 'Capturer', run.reward.b?.[i])).join('')}
+      ${run.reward.grow ? '' : `<h3>Ou bien</h3>`}${run.reward.grow ? '' : run.mode === 'draft' ? `<div class="boons">${(run.reward.enchant || []).map(k => `<button data-lg="boon" data-boon="${k}"><b>${PT.BOONS[k].name}</b><small>${PT.BOONS[k].text}</small></button>`).join('')}</div>`
+        : `<button class="btn gold big" data-lg="train">${icon('wand')} Entraîner un de tes Pokémon (+${TRAIN} PC)</button>`}
+      ${run.reward.grow ? '' : '<button class="link" data-lg="skip">Ne rien prendre</button>'}`);
+    Juice.cascade(document.querySelectorAll('.league .offer, .boons button'), {y:40, step:110});
   }
   function ending(run, R) {
     const won = run.over === 'won';
@@ -217,18 +320,36 @@ PT.League = ui => {
       if (d.lg === 'regions') return regions();
       if (d.lg === 'region') { step = null; return open(d.region); }
       if (d.lg === 'fight') return fight();
+      if (d.lg === 'style') { style = d.style; return open(load().last); }
+      if (d.lg === 'look') return look(run, +d.i);
+      if (d.lg === 'draft') return take(run, +d.i);
       if (d.lg === 'starter') {
         const s = load();
-        s.runs[s.last] = newRun(s.last, mon); save(s);
+        s.runs[s.last] = (style === 'draft' ? newDraft : newRun)(s.last, mon); save(s);
         FX.sound('up'); return open(s.last);
       }
       if (d.lg === 'reward') { step = null; return open(run.region); }
-      if (d.lg === 'take') { step = {take:mon}; return open(run.region); }
+      if (d.lg === 'take' && run.reward?.grow) {
+        const b = run.reward.b?.[run.reward.offers.indexOf(mon)];
+        update(r => { if (r.reward) capture(r, mon, null, b); });
+        FX.sound('up'); toast(`${CARDS[mon].name} rejoint ton deck !`);
+        open(run.region);
+        return Juice.cascade([...document.querySelectorAll('.lg-deck .slot')].slice(-1), {y:-80, max:1});
+      }
+      if (d.lg === 'take') { step = {take:mon, b:run.reward.b?.[run.reward.offers.indexOf(mon)]}; return open(run.region); }
+      if (d.lg === 'boon') { step = {boon:d.boon}; return open(run.region); }
+      if (d.lg === 'boonto') {
+        const id = +t.dataset.peek, key = step?.boon;
+        if (!canEnchant(run, key).some(e => e.id === id)) return toast('Ce bonus ne convient pas à ce Pokémon.');
+        update(r => { if (r.reward) enchant(r, key, id); });
+        step = null; FX.sound('up'); toast(`${CARDS[id].name} devient ${PT.BOONS[key].name} !`);
+        return open(run.region);
+      }
       if (d.lg === 'train') { step = {train:true}; return open(run.region); }
       if (d.lg === 'release' || d.lg === 'coach') {
         if (d.lg === 'coach' && run.deck.find(e => e.id === mon).lv >= TRAIN_MAX) return toast('Ce Pokémon est déjà au maximum.');
-        const id = step?.take;
-        update(r => { if (r.reward) d.lg === 'release' ? capture(r, id, mon) : train(r, mon); });
+        const id = step?.take, b = step?.b;
+        update(r => { if (r.reward) d.lg === 'release' ? capture(r, id, mon, b) : train(r, mon); });
         step = null; FX.sound('up');
         toast(d.lg === 'release' ? `${CARDS[id].name} rejoint ton deck !` : `${CARDS[mon].name} gagne +${TRAIN} PC !`);
         return open(run.region);
