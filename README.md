@@ -75,3 +75,14 @@ Sont incluses les espèces sans évolution suivante (chaque branche compte) ains
 
 L'équilibrage fait jouer le bot contre lui-même et vise 50 % de victoires quand une carte est piochée.
 Il mesure le jeu du bot, pas celui d'un joueur humain : à reprendre après des parties réelles.
+
+## Comptes (facultatif)
+
+Pseudo et mot de passe, la progression suit d'un navigateur à l'autre. Il faut un projet Firebase (offre gratuite) :
+
+1. <https://console.firebase.google.com> → créer un projet.
+2. **Authentication** → Commencer → **Adresse e-mail/Mot de passe** → activer.
+3. **Firestore Database** → créer la base (mode production) → onglet **Règles** : coller `firebase/firestore.rules`, publier.
+4. **Paramètres du projet** : reporter la *clé API Web* et l'*ID du projet* dans `js/cloud-config.js`.
+
+Tant que `js/cloud-config.js` est vide, le jeu n'affiche aucun compte.

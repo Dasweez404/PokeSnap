@@ -161,6 +161,7 @@ PT.Menu = ui => {
       <div class="opt"><b>Effets visuels</b>${choice('low', FX.low, [[false, 'Complets'], [true, 'Légers']])}</div>
       <div class="opt"><b>Gyroscope (les cartes suivent le téléphone)</b>${choice('gyro', FX.gyro, [[true, 'Oui'], [false, 'Non']])}</div>
       <div class="opt"><b>Thème</b>${choice('dark', document.documentElement.dataset.theme === 'dark', [[false, 'Clair'], [true, 'Sombre']])}</div>
+      ${Cloud.row()}
       <button class="btn" data-go="resetstats">Remettre les statistiques à zéro</button>
       <p class="credit">Artworks des Pokémon : PokéAPI. Sprites des dresseurs : Pokémon Showdown, dont des dessins de ${Trainers.ARTISTS}.</p></div>`);
   }

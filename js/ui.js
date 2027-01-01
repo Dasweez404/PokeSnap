@@ -1294,6 +1294,7 @@ league = PT.League({$, esc, store, sheet, closeModal, screen, cardHTML, talentLi
   tab:name => { document.body.dataset.tab = name; store.set('tab', name); }});
 duel = PT.Duel({store, on:duelEvents});
 PT.Pics.load().then(ids => ids.forEach(applyPic));
+Cloud.init({sheet, closeModal, toast, esc, refresh:() => document.body.dataset.tab === 'options' && !game && menu.click({go:'options'})});
 // au chargement : on revient où on était, et on propose de reprendre ce qui a été interrompu
 const invite = cleanCode(new URLSearchParams(location.search).get('duel') || '');
 if (invite) history.replaceState(null, '', location.pathname);

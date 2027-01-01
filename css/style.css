@@ -1149,3 +1149,8 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
   #app .table.lesson{--ph:clamp(120px,18dvh,220px)}
   #app .table.lesson .cards{--cw:max(40px,min(calc((min(100vw,1800px) - 346px) / 12.4),calc((100dvh - 560px) / 2.8),120px))}
 }
+
+/* compte */
+.account{display:flex;flex-direction:column;gap:10px;text-align:left}
+.account p{margin:0;font-size:12.5px;color:var(--mute)}.account .accerr{color:var(--red);font-weight:700}.accerr:empty{display:none}
+.account input{font-size:16px}
