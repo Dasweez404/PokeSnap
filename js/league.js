@@ -171,8 +171,8 @@ PT.League = ui => {
   const perkLine = run => { const a = PT.PERKS[run.perk]; return a ? `<p class="perkline" style="--c:${a.color}"><b>${PT.itemIcon(a)}${a.name}</b> ${a.text}</p>` : ''; };
   const medal = a => `<span class="medal">${PT.itemIcon(a)}</span>`;
   // les choix : une plaque par objet, à sa couleur
-  const picks = (keys, set, action, attr) => `<div class="boons">${keys.map(k => { const a = set[k];
-    return `<button class="${a.rare ? 'rare' : ''}" style="--c:${a.color}" data-lg="${action}" data-${attr}="${k}">${medal(a)}<span><b>${a.name}</b><small>${a.text}</small></span>${a.rare ? '<i>Rare</i>' : ''}</button>`; }).join('')}</div>`;
+  const picks = (keys, set, action, attr, ns = 'lg') => `<div class="boons">${keys.map(k => { const a = set[k];
+    return `<button class="${a.rare ? 'rare' : ''}" style="--c:${a.color}" data-${ns}="${action}" data-${attr}="${k}">${medal(a)}<span><b>${a.name}</b><small>${a.text}</small></span>${a.rare ? '<i>Rare</i>' : ''}</button>`; }).join('')}</div>`;
   // les plaques arrivent en pivotant, puis leur objet surgit avec un anneau de sa couleur
   function deal() {
     const tiles = [...document.querySelectorAll('.boons button')];
@@ -237,6 +237,7 @@ PT.League = ui => {
     step = null;
     const s = load();
     show(`${back('home', 'Accueil')}<h2>Choisis ta Ligue</h2>
+      <div class="lg-extras">${ui.extras()}</div>
       <p class="muted">Ton deck grandit à chaque victoire. Tu as ${LIVES} vies par aventure.</p>
       <div class="regions">${REGIONS.map(R => {
         const run = runOf(s, R.name), last = R.road[R.road.length - 1].id, won = s.trophies[R.name] || 0;
@@ -281,8 +282,10 @@ PT.League = ui => {
       <div class="picks3">${offers.map((o, i) => `<div class="pick3">${owned(o, `data-lg="look" data-i="${i}"`)}</div>`).join('')}</div>
       <div class="pickinfo"><p class="muted">Touche une carte pour la lire.</p></div>
       <h3>Ton deck <small>${n}/${START}, puis ${12 - START} à gagner</small></h3><div class="dstrip">${run.deck.map(e => owned(e)).join('')}${'<i></i>'.repeat(START - n) + '<i class="later">＋</i>'.repeat(12 - START)}</div>`);
-    if (!fresh) return;
-    // les trois cartes arrivent en se retournant, l'une après l'autre
+    if (fresh) dealCards();
+  }
+  // les trois cartes arrivent en se retournant, l'une après l'autre
+  function dealCards() {
     document.querySelectorAll('.pick3').forEach((p, i) => p.animate(
       [{opacity:0, transform:'translateY(-60px) rotateY(180deg) scale(.7)'}, {opacity:1, transform:'none'}],
       {duration:FX.ms(520), delay:FX.ms(i * 110), easing:'cubic-bezier(.2,1.3,.4,1)', fill:'backwards'}));
@@ -303,6 +306,14 @@ PT.League = ui => {
   async function take(run, i) {
     if (moving) return;
     moving = true;
+    const card = await fly(i);
+    moving = false;
+    if (!card.isConnected) return;                       // l'écran a changé pendant le vol
+    const next = update(r => draftPick(r, i));
+    open(next.region);
+    if (!next.draft) { FX.sound('win'); FX.confetti(); toast('Deck prêt : à toi la Ligue !'); Juice.cascade(document.querySelectorAll('.lg-deck .slot'), {step:60, y:30}); }
+  }
+  async function fly(i) {
     const cards = [...document.querySelectorAll('.pick3')], card = cards[i].querySelector('.card'), slot = document.querySelector('.dstrip i');
     FX.sound('drop'); FX.buzz(20);
     cards[i].style.cssText = 'position:relative;z-index:30;opacity:1';
@@ -315,11 +326,7 @@ PT.League = ui => {
         {duration:FX.ms(480), easing:'cubic-bezier(.5,0,.3,1)', fill:'forwards'}));
     }
     await Promise.all(runs.map(x => x.finished.catch(() => {})));
-    moving = false;
-    if (!card.isConnected) return;                       // l'écran a changé pendant le vol
-    const next = update(r => draftPick(r, i));
-    open(next.region);
-    if (!next.draft) { FX.sound('win'); FX.confetti(); toast('Deck prêt : à toi la Ligue !'); Juice.cascade(document.querySelectorAll('.lg-deck .slot'), {step:60, y:30}); }
+    return card;
   }
   function road(run, R) {
     const next = R.road[run.stage], t = Trainers.get(next.id);
@@ -371,12 +378,13 @@ PT.League = ui => {
 
   return {
     regions, fight,
+    kit:{picks, medal, deal, dealCards, fly, celebrate, equip, owned, perkLine, cascade:q => Juice.cascade(document.querySelectorAll(q), {y:40, step:70})},
     open:() => { const s = load(); s.last ? open(s.last) : regions(); },
     keep:data => update(run => { run.match = data; }),       // le duel en cours suit l'aventure
     record(winner) {
       return update((run, s) => {
         settle(run, winner);
-        if (run.over === 'won') s.trophies[run.region] = (s.trophies[run.region] || 0) + 1;
+        if (run.over === 'won') { s.trophies[run.region] = (s.trophies[run.region] || 0) + 1; ui.enshrine(run); }
       });
     },
     current,

@@ -1,6 +1,6 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'specs', 'talents', 'balance', 'rules', 'engine', 'bot', 'trainers', 'league']) require(`../js/${f}.js`);
+for (const f of ['data', 'specs', 'talents', 'balance', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
 const {CARDS, LOCS, Game, Bot, LeagueRules} = PT;
 const DECK = 12;
 let seed = 7;
@@ -246,6 +246,26 @@ for (const R of LeagueRules.REGIONS) {
   assert(ball && g.cost(ball) === 0 && !g.canPlay(0, ball, 0), 'Poké Ball sans allié');
   const friend = give(g); g.playCard(0, friend.u, 0); g.playCard(0, ball.u, 0); assert(friend.mod === 1 && g.side(0, 0).length === 1, 'Poké Ball fusionne');
   g = table('centrale'); g.s.turn = 2; g.startTurn(); assert(g.s.players[0].energy === 4, 'Centrale Électrique');
+}
+
+// le défi du jour : le même pour tous, quel que soit le jeu du joueur
+{
+  const D = PT.DailyRules;
+  for (let n = 1; n <= 60; n++) {
+    const day = `2027-${String(1 + (n % 12)).padStart(2, '0')}-${String(1 + (n % 28)).padStart(2, '0')}`, c = D.challenge(day);
+    assert.deepStrictEqual(c, D.challenge(day), 'défi reproductible');
+    assert(c.perks.length === 3 && c.augs.length === 3 && c.rounds.length === D.PICKS && c.rounds.every(r => r.length === 3), day + ' : tirages');
+    assert(new Set(c.rounds.flat()).size === 3 * D.PICKS && c.foe.length === DECK, day + ' : cartes');
+    const play = pick => {
+      const deck = D.myDeck({picks:c.rounds.map(r => r[pick]), perk:c.perks[pick], aug:null});
+      return Game.create([deck, c.foe.map(e => ({...e}))], c.seed);
+    };
+    const a = play(0), b = play(2);
+    assert.deepStrictEqual(a.s.lanes.map(l => l.loc), b.s.lanes.map(l => l.loc), day + ' : mêmes lieux');
+    assert.deepStrictEqual(a.s.players[1].hand.map(x => x.id), b.s.players[1].hand.map(x => x.id), day + ' : même adversaire');
+  }
+  assert.notDeepStrictEqual(D.challenge('2027-01-01').rounds, D.challenge('2027-01-02').rounds, 'un défi par jour');
+  assert(D.streak({'2027-01-01':1, '2026-12-31':1}, '2027-01-01') === 2 && D.streak({'2026-12-31':1}, '2027-01-01') === 1, 'série');
 }
 
 // parties complètes : bot expert contre coups aléatoires

@@ -5,7 +5,7 @@ const Cloud = (() => {
   const ready = !!(cfg.apiKey && cfg.projectId);
   // ce qui voyage avec le compte ; le reste (duel en cours, onglet) est propre à l'appareil
   const KEYS = ['me', 'decks', 'active', 'stats', 'league', 'save', 'opponent', 'diff', 'looks', 'recent',
-    'dark', 'zoom', 'full', 'low', 'gyro', 'novib', 'muted', 'speed'];
+    'dark', 'zoom', 'full', 'low', 'gyro', 'novib', 'muted', 'speed', 'daily', 'hall'];
   const META = 'pt_cloud';
   const meta = () => { try { return JSON.parse(localStorage.getItem(META)); } catch { return null; } };
   const keep = m => m ? localStorage.setItem(META, JSON.stringify(m)) : localStorage.removeItem(META);

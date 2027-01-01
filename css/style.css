@@ -1237,3 +1237,23 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
   /* la colonne est étroite : le bouton ne vient que s'il y a un état, à la place du compteur de lieux */
   .hintrow .states:not(.any){display:none}.hintrow:has(.states.any) .lanesmeter{display:none}
 }
+
+/* ============ défi du jour et panthéon ============ */
+.lg-extras{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0}
+.lg-extras button{display:flex;flex-direction:column;align-items:center;line-height:1.2;padding:7px 6px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink);min-width:0}
+.lg-extras button:first-child{border-color:#e0a21a}.lg-extras button:last-child{border-color:#7a4fd6}
+.lg-extras b{font-size:14px}.lg-extras small{font-size:11px;color:var(--mute);text-transform:none}
+.dyintro{display:flex;gap:10px;align-items:center}.dyintro .face{width:72px;height:72px;flex:none}.dyintro p{margin:0;font-size:13.5px}
+.dyscore{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;border-radius:18px;border:2px solid var(--c);background:color-mix(in srgb,var(--c) 14%,var(--card));padding:14px;--c:#8a93a8}
+.dyscore.good{--c:#27a35a}.dyscore.bad{--c:var(--red)}
+.dyscore b{grid-column:1/-1;font-size:30px;color:var(--c)}.dyscore span{display:flex;flex-direction:column;font-size:11px;color:var(--mute)}.dyscore em{font-style:normal;font-size:24px;font-weight:800;color:var(--ink)}
+.dylog{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:5px}
+.dylog li{display:flex;justify-content:space-between;gap:8px;background:var(--card);border-radius:10px;border-left:5px solid #8a93a8;padding:6px 10px;font-size:13px}
+.dylog li.good{border-left-color:#27a35a}.dylog li.bad{border-left-color:var(--red)}
+.crowns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.crowns>div{display:flex;flex-direction:column;align-items:center;gap:3px;position:relative;padding:8px 4px;border-radius:14px;border:2px dashed var(--line);font-size:12px}
+.crowns>div .face{width:52px;height:52px;filter:grayscale(1);opacity:.4}
+.crowns>div.won{border-style:solid;border-color:var(--gold2);background:color-mix(in srgb,var(--gold) 22%,var(--card))}.crowns>div.won .face{filter:none;opacity:1}
+.crowns em{position:absolute;top:4px;right:8px;font-style:normal;font-weight:800}
+.fame{border:2px solid var(--gold2);border-radius:16px;padding:10px;margin-bottom:10px}
+.fame h4{margin:0 0 6px;display:flex;flex-direction:column}.fame h4 small{color:var(--mute);font-weight:600}

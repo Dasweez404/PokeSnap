@@ -66,6 +66,7 @@ PT.Menu = ui => {
         : `<button class="playbtn online" data-go="online"><b>DUEL</b><small>en ligne, à deux</small></button><p class="under"></p>`}
       <button class="playbtn league-btn" data-go="league"><b>LIGUE</b><small>${lg ? `${lg.region} ${lg.stage}/${lg.total}` : 'neuf régions'}</small></button>
       </div>
+      <div class="lg-extras">${ui.extras()}</div>
       <h2 class="row2">Ton adversaire${pick === 'random' ? '' : `<button class="link" data-foe="random">${icon('dice')} Au hasard</button>`}</h2>${oppoCard(pick)}
       <h2>Ton deck</h2>
       <button class="deckcard" data-go="deck"><span class="dk-head"><b>${esc(deck().name)}</b><span class="${ready ? 'ok' : 'warn'}">${ready ? 'Prêt' : deck().ids.length + '/12'}</span></span>

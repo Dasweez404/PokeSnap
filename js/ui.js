@@ -22,12 +22,14 @@ function draw1() {
   return id;
 }
 // duel ordinaire, duel de Ligue ou partie guidée : chacun a sa sauvegarde et sa fin
-let mode = 'normal', stageLevel = 'normal', league;
+let mode = 'normal', stageLevel = 'normal', league, daily;
+// les deux entrées à côté de la Ligue : le Défi du jour et le Panthéon
+const extras = () => `<button data-dy="open"><b>Défi du jour</b><small>${daily.status()}</small></button><button data-dy="hall"><b>Panthéon</b><small>tes équipes sacrées</small></button>`;
 // le réglage « Niveau du bot » l'emporte ; sinon celui du dresseur, ou de l'étape dans la Ligue
 const botLevel = () => {
   if (mode === 'lesson') return 'facile';
   const d = store.get('diff', 'auto');
-  return d !== 'auto' ? d : mode === 'league' ? stageLevel : foe.level;
+  return d !== 'auto' ? d : mode === 'league' || mode === 'daily' ? stageLevel : foe.level;
 };
 const face = (t, mood) => Trainers.face(t, ART, mood);
 // partie en cours
@@ -174,7 +176,7 @@ function persist(more = {}) {
   if (!game || mode === 'lesson') return;                          // la partie guidée ne se garde pas
   if (online) return duel.draft({plays:staged, mega:megaPick});    // le duel a sa propre sauvegarde
   const data = {v:1, foe:foe.id, state:game.s, staged, megaPick, shifts, ...more};
-  mode === 'league' ? league.keep(data) : store.set('save', data);
+  mode === 'league' ? league.keep(data) : mode === 'daily' ? daily.keep(data) : store.set('save', data);
 }
 function saved() {
   const sv = store.get('save', null), st = sv?.state;
@@ -539,13 +541,14 @@ function startMatch({foeId, level, decks, game:ready, as = 'league'}) {
   busy = true;
   intro(run, false);
 }
-function resumeMatch(sv, level) {
-  closeModal(); run++; online = false; mode = 'league'; stageLevel = level;
+function resumeMatch(sv, level, as = 'league') {
+  closeModal(); run++; online = false; mode = as; stageLevel = level;
   try {
     restore(sv);
   } catch (err) {
     console.error(err);
-    league.keep(null); game = null; league.open(); toast('Duel illisible : à rejouer.');
+    const owner = as === 'daily' ? daily : league;
+    owner.keep(null); game = null; owner.open(); toast('Duel illisible : à rejouer.');
   }
 }
 const startLesson = () => startMatch({foeId:PT.Coach.foe, game:PT.Coach.setup(), as:'lesson'});
@@ -572,7 +575,7 @@ async function versus(surprise) {
   const n = el(`<div class="vs">
     <div class="half them" style="--c:${surprise ? '#8a93a8' : Trainers.color(foe)}">${surprise ? '' : vsCard(foe)}</div>
     <strong>VS</strong>
-    <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(mode === 'league' ? 'Deck d\'aventure' : mode === 'lesson' ? 'Deck d\'entraînement' : menu.deckName())}</small></div></div><h3 class="vs-title">${mode === 'league' ? 'Ligue Pokémon' : mode === 'lesson' ? 'Partie guidée' : online ? 'Duel en ligne' : 'Combat'}</h3></div>`);
+    <div class="half us"><img class="partner-art" src="${ART(me.partner)}" alt=""><div><b>${esc(me.name)}</b><small>${esc(mode === 'league' ? 'Deck d\'aventure' : mode === 'daily' ? 'Deck du jour' : mode === 'lesson' ? 'Deck d\'entraînement' : menu.deckName())}</small></div></div><h3 class="vs-title">${mode === 'league' ? 'Ligue Pokémon' : mode === 'lesson' ? 'Partie guidée' : online ? 'Duel en ligne' : 'Combat'}</h3></div>`);
   document.body.append(n);
   const [them, vs, us] = n.children, move = (node, from, delay = 0) => node.animate([{transform:from, opacity:0}, {transform:'none', opacity:1}], {duration:FX.ms(420), delay:FX.ms(delay), easing:SPRING, fill:'backwards'});
   move(them, 'translateX(-100%)'); move(us, 'translateX(100%)', 90); move(vs, 'scale(4) rotate(-30deg)', 330);
@@ -679,7 +682,7 @@ async function endTurn() {
   // le tour est joué : on l'écrit tout de suite, recharger pendant l'animation ne perd rien
   shifts = [];
   persist({staged:[], megaPick:null, shifts:[]});
-  if (game.s.over && mode !== 'lesson') { menu.record(game.s.winner); if (mode === 'league') league.record(game.s.winner); }
+  if (game.s.over && mode !== 'lesson') { menu.record(game.s.winner); if (mode === 'league') league.record(game.s.winner); if (mode === 'daily') daily.record(game); }
   await faceDown(moves);
   await playOut(before, moves, bot.plays, frames, token);
 }
@@ -854,7 +857,8 @@ async function result(forfeited = false) {
   const streak = menu.stats().streak;
   const said = online ? `<q>${forfeited ? esc(foe.name) + ' a abandonné.' : 'Bien joué à vous deux !'}</q>` : `<q>${esc($('#bubble').textContent)}</q>`;
   const adventure = mode === 'league' ? league.current() : null;
-  const again = mode === 'lesson' ? '<button class="btn primary pulse" data-go="league">Découvrir la Ligue</button><button class="btn" data-go="lesson">Recommencer</button>'
+  const again = mode === 'daily' ? '<button class="btn primary pulse" data-dy="open">Voir mon résultat</button>'
+    : mode === 'lesson' ? '<button class="btn primary pulse" data-go="league">Découvrir la Ligue</button><button class="btn" data-go="lesson">Recommencer</button>'
     : adventure ? `<button class="btn primary pulse" data-lg="reward">${adventure.over === 'won' ? 'Voir mon sacre' : adventure.over ? 'Voir le bilan' : adventure.reward ? 'Choisir ma récompense' : 'Retenter ma chance'}</button>`
     : !online ? '<button class="btn primary pulse" data-go="play">Rejouer</button><button class="btn" data-go="foes">Autre adversaire</button>'
     : duel.current() ? `<button class="btn primary pulse" data-go="rematch">${duel.asked() ? 'Accepter la revanche' : 'Revanche'}</button>` : '';
@@ -920,6 +924,11 @@ function forfeit() {
   return Trainers.get(sv.foe);
 }
 function abandon() {
+  if (game && mode === 'daily') {
+    menu.record(1); daily.record(game, true);
+    game = null; closeModal(); wipe(); FX.sound('lose');
+    return daily.open();
+  }
   if (game && mode === 'league') {
     menu.record(1); league.record(1);
     game = null; closeModal(); wipe(); FX.sound('lose');
@@ -1300,9 +1309,10 @@ document.addEventListener('click', e => {
   if (d.go === 'askabandon') return askAbandon();
   if (d.go === 'abandon') return abandon();
   if (d.lg) { if (t.closest('#modal')) closeModal(); return league.click(d, t); }
+  if (d.dy) { if (t.closest('#modal')) closeModal(); return daily.click(d, t); }
   if (d.go === 'league') { closeModal(); wipe(); return league.regions(); }
   if (d.go === 'lesson') return startLesson();
-  if (d.go === 'after') return mode === 'league' ? league.open() : menu.home();
+  if (d.go === 'after') return mode === 'league' ? league.open() : mode === 'daily' ? daily.open() : menu.home();
   if (menu.click(d, t)) return;
   if (!game) return;
   if (d.go === 'pause') return pause();
@@ -1346,9 +1356,12 @@ $('#mute').innerHTML = icon(FX.muted ? 'mute' : 'sound');
 if (store.get('dark', false)) document.documentElement.dataset.theme = 'dark';
 menu = PT.Menu({$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, toast, ART, SPRING,
   saved, chosen, setFoe:id => { store.set('opponent', id); if (id !== 'random') foe = Trainers.get(id); },
-  league:() => league.summary(), openLeague:() => league.open(),
+  league:() => league.summary(), openLeague:() => league.open(), extras:() => extras(),
   duelInfo:() => { const d = duel.current(); return d && !d.over ? {name:d.opp.name, turn:d.turn} : null; }});
 league = PT.League({$, esc, store, sheet, closeModal, screen, cardHTML, talentLines, typeTags, toast, ART, startMatch, resumeMatch,
+  extras:() => extras(), enshrine:run => daily.enshrine(run),
+  tab:name => { document.body.dataset.tab = name; store.set('tab', name); }});
+daily = PT.Daily({$, esc, store, sheet, closeModal, screen, cardHTML, talentLines, typeTags, toast, ART, startMatch, resumeMatch, kit:league.kit,
   tab:name => { document.body.dataset.tab = name; store.set('tab', name); }});
 duel = PT.Duel({store, on:duelEvents});
 PT.Pics.load().then(ids => ids.forEach(applyPic));
