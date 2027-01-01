@@ -1204,6 +1204,8 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
 .got .medal{width:150px;height:150px}.got .medal::before{inset:14px}.got .medal .item{width:108px;height:108px}
 .got b{font-size:27px;line-height:1.15}.got small{font-size:15px;max-width:320px;line-height:1.4}
 .perkline{font-size:13px;margin:8px 0}
+.lg-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lg-top .btn.quit{display:flex;align-items:center;gap:6px;color:var(--red);background:var(--card);flex:none;width:auto}.lg-top .quit svg{width:16px;height:16px}
 .plate.meid .perk{display:flex;flex-direction:column;align-items:center;font-size:10px;font-weight:800;color:var(--c);line-height:1.1;max-width:96px;text-align:center}.plate.meid .perk:empty{display:none}
 .plate.meid .perk .item{width:26px;height:26px;animation:hover 2.2s ease-in-out infinite}
 .card.moving{outline:3px dashed #7a4fd6;outline-offset:2px}

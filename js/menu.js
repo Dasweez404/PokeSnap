@@ -137,6 +137,7 @@ PT.Menu = ui => {
     <p>Touchez une carte posée pour voir d'où viennent ses PC.</p>
     <h4>La Ligue</h4>
     <p>Une aventure par région. Vous partez avec un partenaire et onze Pokémon modestes ; chaque victoire permet d'en capturer un ou d'en entraîner un. Trois vies, dont une rendue à mi-parcours et après le dernier badge.</p>
+    <p><b>Draft :</b> un avantage au départ, puis huit cartes choisies une sur trois. Les quatre premières victoires en ajoutent une ; ensuite, capturez un Pokémon ou améliorez une carte.</p>
     <div class="row"><button class="btn primary" data-close>Compris</button></div>`);
   }
 

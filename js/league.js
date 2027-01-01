@@ -83,7 +83,7 @@ const stageOf = run => BY_NAME[run.region].road[run.stage];
 // la difficulté monte le long du parcours : niveau du bot, taille de ses Pokémon, PC en plus ou en moins
 function tier(run) {
   const t = run.stage / (BY_NAME[run.region].road.length - 1);
-  return {level:t < .35 ? 'facile' : t < .9 ? 'normal' : 'expert', cap:t < .15 ? 3 : t < .35 ? 4 : t < .6 ? 5 : 6, lv:t < .4 ? -2 : t < .75 ? -1 : 0};
+  return {level:t < .2 ? 'facile' : t < .9 ? 'normal' : 'expert', cap:t < .35 ? 4 : t < .6 ? 5 : 6, lv:t < .75 ? -1 : t < 1 ? 0 : 1};
 }
 function foeDeck(run, rand = Math.random) {
   const t = Trainers.get(stageOf(run).id), {cap, lv} = tier(run);
@@ -228,6 +228,8 @@ PT.League = ui => {
     <button class="btn primary" data-lg="${action}" data-mon="${id}">${label}</button></div></div>`;
   const back = (to, label) => `<button class="btn back" ${to === 'home' ? 'data-go="home"' : `data-lg="${to}"`}>‹ ${label}</button>`;
 
+  // en tête de chaque écran d'une aventure en cours : revenir, ou l'abandonner
+  const head = () => `<div class="lg-top">${back('regions', 'Les Ligues')}<button class="btn quit" data-lg="quit">${icon('cross')} Abandonner</button></div>`;
   function show(html) { ui.tab('league'); $('#sub').textContent = 'Ligue Pokémon'; screen(`<div class="panel league">${html}</div>`); }
 
   // ---- choisir sa région ----
@@ -267,14 +269,14 @@ PT.League = ui => {
   // ---- l'avantage de départ ----
   function perk(run, R) {
     if (!run.perks) run = update(r => { r.perks = perkOffers(); });
-    show(`${back('regions', 'Les Ligues')}<h2>Ton avantage</h2><p class="muted">Il vaut pour toute l'aventure en ${R.name}.</p>${picks(run.perks, PT.PERKS, 'perk', 'perk')}`);
+    show(`${head()}<h2>Ton avantage</h2><p class="muted">Il vaut pour toute l'aventure en ${R.name}.</p>${picks(run.perks, PT.PERKS, 'perk', 'perk')}`);
     deal();
   }
   // ---- le draft : trois cartes, on en touche une pour la lire, puis on la prend ----
   function draft(run, R, fresh = true) {
     const offers = run.draft.offers, n = run.deck.length;
     if (fresh) chosen = null;
-    show(`${back('regions', 'Les Ligues')}<div class="lg-head"><h2>Draft · ${n}/${START - 1}</h2><span class="muted">Coût ${CURVE[n - 1]}</span></div>
+    show(`${head()}<div class="lg-head"><h2>Draft · ${n}/${START - 1}</h2><span class="muted">Coût ${CURVE[n - 1]}</span></div>
       ${perkLine(run)}<div class="dbar"><i style="width:${(n - 1) / (START - 1) * 100}%"></i></div>
       <div class="picks3">${offers.map((o, i) => `<div class="pick3">${owned(o, `data-lg="look" data-i="${i}"`)}</div>`).join('')}</div>
       <div class="pickinfo"><p class="muted">Touche une carte pour la lire.</p></div>
@@ -321,7 +323,7 @@ PT.League = ui => {
   }
   function road(run, R) {
     const next = R.road[run.stage], t = Trainers.get(next.id);
-    show(`${back('regions', 'Les Ligues')}
+    show(`${head()}
       <div class="lg-head"><h2>Ligue de ${R.name}</h2>${hearts(run.lives)}</div>${badges(R, Math.min(run.stage, R.badges))}
       <div class="lg-next" style="--c:${Trainers.color(t)}">${Trainers.face(t, ART)}
         <div><small>Duel ${run.stage + 1}/${R.road.length} · ${KINDS[next.kind]}</small><b>${t.name}</b><small>${t.title}</small>
@@ -330,8 +332,7 @@ PT.League = ui => {
       ${perkLine(run)}<h3>Ton deck</h3><p class="muted">Maintiens une carte pour lire son talent.</p>${deckGrid(run)}
       <h3>Le parcours</h3>
       <ol class="route">${R.road.map((s, i) => { const x = Trainers.get(s.id); return `<li class="${i < run.stage ? 'done' : i === run.stage ? 'now' : 'locked'}" style="--c:${Trainers.color(x)}">
-        ${Trainers.face(x, ART)}<span><b>${x.name}</b><small>${KINDS[s.kind]}</small></span>${i < run.stage ? icon('check') : ''}</li>`; }).join('')}</ol>
-      <button class="link" data-lg="quit">Abandonner cette aventure</button>`);
+        ${Trainers.face(x, ART)}<span><b>${x.name}</b><small>${KINDS[s.kind]}</small></span>${i < run.stage ? icon('check') : ''}</li>`; }).join('')}</ol>`);
   }
   function reward(run, R) {
     const beaten = Trainers.get(R.road[run.stage - 1].id);
@@ -341,7 +342,7 @@ PT.League = ui => {
       return show(`${back('reward', 'Retour')}<div class="lg-head2" style="--c:${PT.AUGS[step.aug].color}">${medal(PT.AUGS[step.aug])}<div><h2>${PT.AUGS[step.aug].name}</h2><p>${PT.AUGS[step.aug].text}</p></div></div><p class="muted">Touche le Pokémon qui la reçoit (elle remplace son amélioration actuelle).</p>
         <div class="lg-deck">${run.deck.map(e => `<div class="slot ${ok.has(e.id) ? '' : 'no'}">${owned(e, 'data-lg="boonto"')}</div>`).join('')}</div>`); }
     if (step?.train) return show(`${back('reward', 'Retour')}<h2>Entraînement</h2><p class="muted">Touche le Pokémon qui gagne +${TRAIN} PC pour toute l'aventure (+${TRAIN_MAX} au plus).</p>${deckGrid(run, 'coach')}`);
-    show(`${back('regions', 'Les Ligues')}<div class="lg-head"><h2>Victoire contre ${beaten.name}</h2>${hearts(run.lives)}</div>${badges(R, Math.min(run.stage, R.badges))}
+    show(`${head()}<div class="lg-head"><h2>Victoire contre ${beaten.name}</h2>${hearts(run.lives)}</div>${badges(R, Math.min(run.stage, R.badges))}
       <p class="won">${badge}${run.healed ? ' Le Centre Pokémon te rend une vie.' : ''}</p>
       <h3>${run.reward.grow ? `Ajoute un Pokémon à ton deck (${run.deck.length + 1}/12)` : 'Capture un Pokémon'}</h3>${run.reward.offers.map(id => offer(id, 'take', run.reward.grow ? 'Ajouter' : 'Capturer')).join('')}
       ${run.reward.grow ? '' : `<h3>Ou bien améliore une carte</h3>`}${run.reward.grow ? '' : run.mode === 'draft' ? picks((run.reward.enchant || []).filter(k => PT.AUGS[k]), PT.AUGS, 'aug', 'aug')
@@ -444,7 +445,13 @@ PT.League = ui => {
       }
       if (d.lg === 'skip') { update(r => { r.reward = null; }); return open(run.region); }
       if (d.lg === 'quit') return sheet(`<h3>Abandonner l'aventure ?</h3><p class="center">Ton deck de ${run.region} et tes badges seront perdus.</p>
-        <div class="row"><button class="btn danger" data-lg="restart">Abandonner</button><button class="btn" data-close>Continuer</button></div>`);
+        <div class="row"><button class="btn danger" data-lg="abandon">Abandonner</button><button class="btn" data-close>Continuer</button></div>`);
+      if (d.lg === 'abandon') {
+        const s = load();
+        delete s.runs[s.last]; s.last = null; save(s); closeModal();
+        toast(`Ligue de ${run.region} abandonnée.`);
+        return regions();
+      }
       if (d.lg === 'restart') {
         const s = load();
         delete s.runs[s.last]; save(s); closeModal();
