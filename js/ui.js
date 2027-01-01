@@ -1268,7 +1268,7 @@ document.addEventListener('click', e => {
   if (d.go === 'newgame') { forfeit(); return start(); }
   if (d.go === 'askabandon') return askAbandon();
   if (d.go === 'abandon') return abandon();
-  if (d.lg) return league.click(d, t);
+  if (d.lg) { if (t.closest('#modal')) closeModal(); return league.click(d, t); }
   if (d.go === 'league') { closeModal(); wipe(); return league.regions(); }
   if (d.go === 'lesson') return startLesson();
   if (d.go === 'after') return mode === 'league' ? league.open() : menu.home();
