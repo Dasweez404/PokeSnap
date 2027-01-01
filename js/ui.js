@@ -91,6 +91,13 @@ const STATUS = {
   sleep:['Endormi','#5aa7e8','ses talents sont inactifs.'],
   freeze:['Gelé','#59c8d8','ses PC ne peuvent plus augmenter.'],
 };
+// pour le résumé : combien de temps ça dure, et qui y échappe
+const STATUS_MORE = {
+  poison:'Jusqu\'à ce qu\'il soit soigné. Les types Poison et Acier y échappent.',
+  burn:'Une seule perte, rendue s\'il est soigné. Les types Feu y échappent.',
+  sleep:'Dure deux fins de tour. Ses PC comptent toujours.',
+  freeze:'Dure deux fins de tour. Les types Glace y échappent.',
+};
 const badges = st => Object.keys(STATUS).filter(k => st[k]).map(k => `<u class="st ${k}" title="${STATUS[k][0]}"></u>`).join('');
 const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 
@@ -197,6 +204,7 @@ function skeleton() {
       <div class="cards mine" id="bot${i}" data-lane="${i}"></div></div>`).join('')}</div>
     <div class="me"><div class="hand" id="hand"></div>
       <div class="hintrow"><span class="lanesmeter" id="meter" title="Lieux : qui mène"></span><span class="hint" id="hint"></span>
+        <button class="states" data-go="states" id="states" aria-label="Résumé des états"><span></span><b></b><em>États</em></button>
         <button class="journal" data-go="log">${icon('log')}<span id="deckcount"></span></button>
         <button class="ib" data-go="speed" id="speed" aria-label="Vitesse des animations"></button></div>
       <div class="actions"><button class="ib" data-go="pause" aria-label="Pause et options">${icon('pause')}</button><div class="energy" id="energy"><b><s class="bolt"></s><span></span></b><span class="orbs"></span></div>
@@ -345,6 +353,7 @@ function draw(g, ev = {}) {
       `<b>${leads.filter(l => l === 0).length}–${leads.filter(l => l === 1).length}</b>`;
   }
   $('#deckcount').textContent = `Pioche ${s.players[0].deck.length}`;
+  statesButton(g);
   const left = planning ? energyLeft() : s.players[0].energy;
   energy(s.players[0].energy, left);
   const ready = s.players[0].prep?.map(w => w.x2 ? 'PC doublés' : `+${w.n} PC`).join(', ');     // préparé pour le prochain Pokémon
@@ -870,6 +879,28 @@ function pause() {
       ${over || mode === 'lesson' ? '' : `<button class="btn danger" data-go="${online ? 'askduel' : 'askabandon'}">${icon('flag')} Abandonner</button>`}
     </div>${menu.quickOptions()}`, 'pause');
 }
+// ---------- le résumé des états ----------
+const afflicted = (g, key) => [0, 1].flatMap(p => g.board(p).filter(c => c.st[key]));
+// le bouton montre un point par état présent, avec le nombre de Pokémon touchés
+function statesButton(g) {
+  const found = Object.keys(STATUS).map(k => [k, afflicted(g, k).length]).filter(x => x[1]), b = $('#states'), v = found.join();
+  if (b.dataset.v === v) return;
+  const more = found.reduce((s, x) => s + x[1], 0) > +(b.dataset.n || 0);
+  b.dataset.v = v; b.dataset.n = found.reduce((s, x) => s + x[1], 0);
+  b.classList.toggle('any', !!found.length);
+  b.firstChild.innerHTML = found.map(([k, n]) => `<u class="st ${k}"></u>${n}`).join('');
+  b.children[1].textContent = b.dataset.n > 0 ? b.dataset.n : '';       // en paysage, seul le total tient
+  if (more) b.animate([{scale:'1'}, {scale:'1.25'}, {scale:'1'}], {duration:FX.ms(420), easing:SPRING});
+}
+function statesSheet() {
+  const g = view;
+  const who = (c, k) => `<li class="${c.p ? 'theirs' : 'mine'}"><img src="${artOf(c.id, g.card(c).pid || c.id)}" alt=""><span><b>${esc(g.name(c))}</b><small>${c.p ? 'Adverse' : 'À toi'} · ${esc(g.loc(c.lane)?.name || `lieu ${c.lane + 1}`)}${k === 'sleep' || k === 'freeze' ? ` · encore ${c.st[k]} tour${c.st[k] > 1 ? 's' : ''}` : ''}</small></span></li>`;
+  sheet(`<div class="dh"><h2>États</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
+    <div class="dbody">${Object.entries(STATUS).map(([k, [name, color, text]]) => { const list = afflicted(g, k);
+      return `<section class="state ${list.length ? '' : 'none'}" style="--c:${color}"><h4><u class="st ${k}"></u>${name}<b>${list.length || ''}</b></h4>
+        <p>${text[0].toUpperCase() + text.slice(1)} <small>${STATUS_MORE[k]}</small></p>${list.length ? `<ul>${list.map(c => who(c, k)).join('')}</ul>` : ''}</section>`; }).join('')}
+      <p class="muted">Les Méga-Évolutions et quelques talents protègent de tous les états ; certains lieux et talents soignent.</p></div>`, 'drawer');
+}
 function journal() {
   const turns = new Map();
   for (const e of view.s.log) turns.set(e.n, [...(turns.get(e.n) || []), e]);
@@ -1276,6 +1307,7 @@ document.addEventListener('click', e => {
   if (!game) return;
   if (d.go === 'pause') return pause();
   if (d.go === 'log') return journal();
+  if (d.go === 'states') return statesSheet();
   if (d.go === 'leave') { closeModal(); return menu.home(); }
   if (d.go === 'taunt') return online ? emote('happy') : talk('intro', 'happy');
   if (d.go === 'speed') { FX.speed = FX.speed > 1 ? 1 : 2.2; store.set('speed', FX.speed); t.dataset.v = FX.speed; t.innerHTML = icon(FX.speed > 1 ? 'fast' : 'play'); return toast(FX.speed > 1 ? 'Animations rapides' : 'Animations normales'); }

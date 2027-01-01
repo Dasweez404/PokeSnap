@@ -1215,3 +1215,25 @@ body.ingame .dock{display:grid;visibility:hidden;opacity:0;pointer-events:none;t
   background:radial-gradient(circle,#fff 0 13%,#1d1d22 14% 20%,transparent 21%),linear-gradient(#e33444 0 45%,#1d1d22 45% 55%,#fff 55%)}
 .lg-deck .slot.no{opacity:.35}
 @media (orientation:landscape) and (min-width:1000px) and (min-height:600px){.panel.league{max-width:720px;display:flex}.picks3{grid-template-columns:repeat(3,minmax(0,180px));gap:22px}.dstrip{grid-template-columns:repeat(12,minmax(0,1fr))}}
+
+/* ============ résumé des états ============ */
+.hintrow .states{display:flex;align-items:center;gap:3px;flex:none;height:26px;padding:0 8px;border-radius:99px;border:2px solid var(--line);background:var(--card);color:var(--mute);font-size:11px;font-weight:800}
+.hintrow .states em{font-style:normal}.hintrow .states.any{color:var(--ink);border-color:#a45ad6}.hintrow .states.any em{display:none}
+.states span{display:flex;align-items:center;gap:3px}
+.states .st,.state h4 .st{position:static;display:inline-block;flex:none;width:11px;height:11px;margin:0}
+.state{border:2px solid var(--c);border-radius:14px;padding:8px 10px;margin-bottom:8px;background:color-mix(in srgb,var(--c) 12%,var(--card))}
+.state.none{border-color:var(--line);background:none;opacity:.75}
+.state h4{display:flex;align-items:center;gap:6px;margin:0}.state h4 b{margin-left:auto}
+.state p{margin:4px 0 0;font-size:13px}.state p small{display:block;color:var(--mute)}
+.state ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px}
+.state li{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:10px;padding:3px 8px;border-left:5px solid var(--red)}
+.state li.mine{border-left-color:#1676d6}
+.state li img{width:38px;height:38px;object-fit:contain}.state li span{display:flex;flex-direction:column;line-height:1.2;min-width:0}.state li small{color:var(--mute)}
+.hintrow .states b{display:none}
+@media (orientation:landscape) and (max-width:999px), (orientation:landscape) and (max-height:599px){
+  .hintrow .states{padding:0 7px}.hintrow .states span,.hintrow .states em{display:none}
+  .hintrow .states::before{content:'!';font-weight:900}.hintrow .states b{display:inline}
+  .hintrow .states.any{background:#a45ad6;color:#fff}
+  /* la colonne est étroite : le bouton ne vient que s'il y a un état, à la place du compteur de lieux */
+  .hintrow .states:not(.any){display:none}.hintrow:has(.states.any) .lanesmeter{display:none}
+}
