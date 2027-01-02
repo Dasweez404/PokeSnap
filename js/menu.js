@@ -7,7 +7,7 @@ const MAX_DECKS = 6, SIZE = 12;
 PT.Menu = ui => {
   const {$, app, esc, store, el, cardHTML, sheet, closeModal, screen, details, ART, SPRING} = ui;
   const {icon} = PT;
-  const valid = ids => [...new Set(ids)].filter(id => CARDS[id]).slice(0, SIZE);
+  const valid = ids => [...new Set(ids.map(PT.successor))].filter(id => CARDS[id]).slice(0, SIZE);
   let decks = store.get('decks', null) || [{name:'Mon deck', ids:store.get('deck', [])}];
   decks = decks.map(d => ({name:String(d.name), ids:valid(d.ids || [])}));
   if (!decks.length) decks = [{name:'Mon deck', ids:[]}];

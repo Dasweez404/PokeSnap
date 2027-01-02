@@ -148,7 +148,12 @@ PT.LeagueRules = {REGIONS, BY_NAME, KINDS, LIVES, TRAIN, TRAIN_MAX, newRun, stag
 PT.League = ui => {
   const {$, esc, store, sheet, closeModal, screen, cardHTML, talentLines, typeTags, toast, ART} = ui;
   const {icon} = PT;
-  const load = () => { const s = store.get('league', null); return s?.v === 1 ? s : {v:1, runs:{}, trophies:{}, last:null}; };
+  const load = () => {
+    const s = store.get('league', null);
+    if (s?.v !== 1) return {v:1, runs:{}, trophies:{}, last:null};
+    for (const r of Object.values(s.runs || {})) for (const e of [...(r.deck || []), ...(r.draft?.offers || [])]) e.id = PT.successor(e.id);
+    return s;
+  };
   const save = s => store.set('league', s);
   // l'aventure d'une région, ou null ; une sauvegarde devenue illisible est abandonnée
   const runOf = (s, name) => { const r = s.runs[name]; return r && BY_NAME[name] && (r.draft ? r.deck?.length < START && r.draft.offers?.every(o => CARDS[o.id]) : r.mode === 'draft' ? r.deck?.length >= START && r.deck.length <= 12 : r.deck?.length === 12) && r.deck.every(e => CARDS[e.id]) && (r.over || BY_NAME[name].road[r.stage]) ? r : null; };

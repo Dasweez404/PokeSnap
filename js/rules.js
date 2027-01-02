@@ -54,7 +54,7 @@ const sections = text => text.split(HEAD).map(s => s.trim()).filter(Boolean).map
   return {key, when:WORDS[key][0], hint:'', text:m ? m[2][0].toUpperCase() + m[2].slice(1) : s};
 });
 // ceux qui relancent d'autres cartes ne sont pas relancés à leur tour
-const COPYCATS = new Set(['Dialga','Queulorior','Zoroark','Tokopiyon','Chacripan','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Cosmovum','Morphéo','Pêchaminus','Zoroark de Hisui','Meloetta']);
+const COPYCATS = new Set(['Dialga','Queulorior','Zoroark','Tokopiyon','Excavarenne','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Boumata','Morphéo','Pêchaminus','Zoroark de Hisui','Meloetta']);
 const TEXT = {};
 const custom = (key, name, text) => {
   const def = EFFECTS[name] || {};
@@ -78,7 +78,7 @@ for (const [id, name, types, , gen, legend] of DEX) {
   if (row) {
     let text;
     [cost, power, text] = row;
-    const ab = A[id] = text ? custom(id, name, text) : {name:'', list:[]};
+    const ab = A[id] = text || EFFECTS[name]?.text ? custom(id, name, text) : {name:'', list:[]};
     growth = ab.end ? 1.5 : ab.played ? 1 : 0;
   } else {
     [cost, power] = KEPT[id];
@@ -110,5 +110,9 @@ token('Chevalier d\'Avalon', 4, 8, '');
 Object.assign(TOKENS, Talents.TOKENS);
 const textOf = key => TEXT[key] || (A[key]?.list?.length && !A[key].custom ? Talents.describe(A[key]) : []);
 
-globalThis.PT = {TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, textOf, FORMS, TOKENS};
+// cartes remplacées par le classeur : un deck ou une Ligue enregistrés suivent leur remplaçante
+const RENAMED = {"35":225,"41":549,"56":400,"57":766,"64":756,"67":369,"75":303,"88":337,"92":338,"93":367,"104":105,"113":272,"114":284,"120":313,"125":12,"126":512,"137":130,"176":735,"198":586,"200":770,"215":195,"223":645,"233":71,"234":899,"256":286,"261":639,"280":210,"281":666,"328":617,"353":615,"355":631,"356":131,"410":740,"431":685,"443":202,"447":550,"509":660,"524":78,"540":542,"552":398,"580":469,"595":618,"599":565,"611":699,"613":402,"619":463,"622":758,"624":738,"633":730,"662":676,"679":455,"680":470,"686":490,"726":673,"744":777,"772":184,"789":760,"790":776,"808":768,"810":746,"848":556,"857":414,"884":516,"891":514,"917":370,"940":941,"957":457,"958":162,"10161":413,"10173":323,"100":28,"82":166};
+const successor = id => CARDS[id] ? id : RENAMED[id] ?? id;
+
+globalThis.PT = {successor, TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, textOf, FORMS, TOKENS};
 })();
