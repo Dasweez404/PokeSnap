@@ -32,5 +32,9 @@ X('Fragilady de Hisui', 3, 4, 'Continu : +4 PC si vous menez dans les deux autre
 X('Zoroark de Hisui', 5, 6, 'Arrivée : copie le texte et les PC de la carte la plus forte ici.', arr((g,c) => { const x = strongest(g, others(g,c)); if (x && !g.ability(x).copycat) { g.setPower(c, g.value(x)); g.copyText(c, x); g.arrive(c); } }));
 X('Gueriaigle de Hisui', 4, 6, 'Déplaçable à chaque tour. Continu : +2 PC tant qu\'il est en première ligne.', {move:99, self:(g,c) => g.front(c) ? 2 : 0});
 X('Séracrawl de Hisui', 6, 12, 'Continu : les cartes adverses ici coûtant 2 ou moins subissent -2 PC.', aura((g,c,o) => foeHere(g,c,o) && g.cost(o) <= 2, -2));
+// Excavarenne et Karaclée : passées dans la « Réserve » du classeur, effets inventés
+X('Excavarenne', 5, 5, 'Arrivée : déterre une de vos cartes défaussées et la remet en main avec +2 PC.',
+  arr((g,c) => { const x = pick(g, me(g,c).disc.filter(y => !y.tok)); if (x && hand(g,c).length < PT.HAND_MAX) { me(g,c).disc = me(g,c).disc.filter(y => y !== x); g.hold(x, c.p); g.boost(x, 2); } }));
+X('Karaclée', 3, 4, 'Fin de tour : s\'entraîne et gagne +2 PC s\'il vous reste de l\'Énergie.', end((g,c) => { if (me(g,c).energy > 0) self(g,c,2); }));
 globalThis.EXTRA = EXTRA;
 })();

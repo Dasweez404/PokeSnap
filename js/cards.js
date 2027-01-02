@@ -504,8 +504,8 @@ E('Volcaropod', {arrive:(g,c) => { c.fl.picks = some(g, pool, 3); }, self:(g,c) 
   aura:(g,c,o) => (c.fl.picks || []).reduce((s,n) => s + (EFFECTS_OF(n).aura?.(g,c,o) || 0), 0), lane:(g,c,p,i) => (c.fl.picks || []).reduce((s,n) => s + (EFFECTS_OF(n).lane?.(g,c,p,i) || 0), 0)});
 const EFFECTS_OF = n => EFFECTS[n] || {};
 E('Judokrak', arr((g,c) => [0,1].forEach(p => { const n = new Set(g.board(p).map(x => g.cost(x))).size; for (let k = 0; k < n; k++) g.cheapen(pick(g, g.s.players[p].hand), 1); })));
-E('Excavarenne', arr((g,c) => { const x = dearest(g, ohand(g,c)); if (x && !g.ability(x).copycat) { g.copyText(c, x); g.arrive(c); } }));
-E('Karaclée', arr((g,c) => mates(g,c).slice().forEach(x => { if (x.lane < 2 && g.move(x, x.lane + 1)) self(g,c,2); })));
+E('Miascarade', arr((g,c) => { const x = dearest(g, ohand(g,c)); if (x && !g.ability(x).copycat) { g.copyText(c, x); g.arrive(c); } }));
+E('Palmaval', arr((g,c) => mates(g,c).slice().forEach(x => { if (x.lane < 2 && g.move(x, x.lane + 1)) self(g,c,2); })));
 E('Galvagon', {turn:(g,c) => { const o = them(g,c); if (o.energy > g.s.turn) { o.energy--; me(g,c).energy++; } }});
 E('Zarbi', skill((g,c,i) => { const list = g.side(0, i).concat(g.side(1, i)); const low = Math.min(...list.map(x => g.value(x))); list.filter(x => g.value(x) === low).forEach(x => g.setPower(x, -g.value(x) - x.mod * 0)); }));
 E('Chovsourir', goal((g,c) => (c.fl.thefts || 0) >= 3 || g.weakened() >= 3, (g,c) => { self(g,c,8); g.say('Chovsourir évolue en Béhémoth Écarlate.', c.p); }));

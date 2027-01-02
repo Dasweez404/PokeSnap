@@ -178,7 +178,7 @@ const ROSTER = {
       'Travis|Rival|Fée|n|bede|Sorcilence,Gardevoir,Galopa',
     ],
     Paldea:[
-      'Menzi|Rivale|Plante|n|nemona-s|Lougaroc',
+      'Menzi|Rivale|Plante|n|nemona-s|Miascarade,Lougaroc',
       'Pepper|Compagnon de route|Ténèbres|n|arven-s|Gigansel,Crustabri',
     ],
   },
