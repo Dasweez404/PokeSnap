@@ -1,6 +1,7 @@
 (() => {
 'use strict';
 const {CARDS, TYPES, A, Game, Bot, textOf, icon} = PT;
+const LOCS_ = PT.LOCS;
 const $ = s => document.querySelector(s);
 const ART = id => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${id}.png`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -33,7 +34,7 @@ const botLevel = () => {
 };
 const face = (t, mood) => Trainers.face(t, ART, mood);
 // partie en cours
-let game = null, view = null, staged = [], megaPick = null, shifts = [], selected = null, megaMode = false, busy = false, run = 0;
+let game = null, view = null, staged = [], megaPick = null, shifts = [], acts = [], selected = null, megaMode = false, busy = false, run = 0;
 let nodes = new Map();              // u -> élément de carte, conservé d'un état à l'autre
 let downs = new Set(), hiddenLane = null, foeStaged = [];   // cartes face cachée, lieu pas encore retourné
 // duel en ligne : la table montre-t-elle un duel, est-ce que j'attends l'autre, a-t-il déjà joué
@@ -49,7 +50,7 @@ let menu;
 // ---------- cartes ----------
 // Pleine illustration : un paysage du type remplit la carte, le Pokémon se détache devant.
 const look = id => store.get('looks', {})[id] || 0;       // variante choisie, carte par carte
-const deco = (id, v = look(id)) => Scenes.backdrop(CARDS[id].types, colors(id), id, v);
+const deco = (id, v = look(id)) => Scenes.backdrop(infoOf(id).types, colors(id), CARDS[id] ? id : infoOf(id).pid, v);
 const fullCls = id => store.get('full', false) ? `full ${deco(id)} ` : '';
 // image importée par le joueur : elle ne vaut que pour la forme de base
 const custom = (id, pid) => pid === id ? PT.Pics.get(id) : null;
@@ -74,33 +75,31 @@ function setLook(id, v) {
 }
 const ICONS = {1:'⭐',2:'🥊',3:'🪶',4:'🧪',5:'⛰️',6:'🪨',7:'🐛',8:'👻',9:'⚙️',10:'🔥',11:'💧',12:'🌿',13:'⚡',14:'🔮',15:'❄️',16:'🐉',17:'🌑',18:'✨'};
 const tagsFor = types => types.map(t => `<span class="tag" style="background:${TYPES[t][1]}">${ICONS[t]} ${TYPES[t][0]}</span>`).join('');
-const typeTags = id => tagsFor(CARDS[id].types);
-const calledBy = c => c.tok === 'ball' ? '<p>Joue-la sur un lieu où tu as un Pokémon : elle fusionne avec lui et lui donne +1 PC.</p>' : `<p>Invoqué par ${esc(CARDS[c.id].name)}. Aucun talent.</p>`;
-const KIND = {reveal:'Révélation', cont:'Continu', goal:'Objectif', energy:'Énergie', stack:'Cumul', time:'Événement', rule:'Règle'};
-const colors = id => [TYPES[CARDS[id].types[0]][1], TYPES[CARDS[id].types[1] || CARDS[id].types[0]][1]];
+const typeTags = id => tagsFor(infoOf(id).types);
+// une carte se désigne par son numéro, une invocation par son nom
+const infoOf = k => CARDS[k] || PT.TOKENS[k];
+const abKey = k => CARDS[k] ? k : 't:' + k;
+const refOf = c => c.tok || c.id;
+const label = k => A[abKey(k)]?.name || (CARDS[k] ? '' : 'Invoqué');
+const BALL_TEXT = '<p>Joue-la sur un lieu où tu as un Pokémon : elle fusionne avec lui et lui donne +1 PC.</p>';
+const cardText = (g, c) => {
+  if (c.tok === 'ball') return BALL_TEXT;
+  const k = g.key(c), ab = g.ability(c), lines = k ? textOf(CARDS[k] ? +k : k) : [];
+  const peek = ab.peek && c.lane >= 0 && !c.p ? `<p class="talent">${esc(ab.peek(g, c))}</p>` : '';
+  return (lines.map(l => `<p class="talent"><b class="kw ${l.key}">${l.when}</b>${l.hint ? `<em>${l.hint}</em>` : ''} ${esc(l.text)}</p>`).join('') || '<p class="muted">Aucune capacité.</p>')
+    + (c.ab !== undefined ? `<p class="muted">${c.ab ? 'Texte copié.' : 'Texte effacé.'}</p>` : '') + (c.fl.hidden ? '<p class="muted">Face cachée : se dévoile à la fin de la partie.</p>' : '') + peek;
+};
+const KIND = {reveal:'Révélation', cont:'Continu', energy:'Énergie', time:'Événement', rule:'Règle'};
+const colors = id => { const t = infoOf(id).types; return [TYPES[t[0]][1], TYPES[t[1] || t[0]][1]]; };
 const augTag = a => PT.AUGS[a] ? `<u class="boon" style="--c:${PT.AUGS[a].color}">${PT.itemIcon(PT.AUGS[a])}<em>${PT.AUGS[a].name}</em></u>` : '';
 const augLine = a => PT.AUGS[a] ? `<p class="boonline" style="--c:${PT.AUGS[a].color}"><b>${PT.itemIcon(PT.AUGS[a])}${PT.AUGS[a].name}</b> ${PT.AUGS[a].text}</p>` : '';
 function cardHTML(id, o = {}) {
-  const d = CARDS[id], pid = o.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
+  const d = infoOf(id), pid = o.pid ?? d.pid ?? id, pow = o.power ?? d.power, [t1, t2] = colors(id);
   return `<button class="card ${d.legend ? 'legend ' : ''}${fullCls(id)}${ownCls(id, pid)}${o.cls || ''}" ${o.attr || ''} data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)});${o.style || ''}" aria-label="${esc(o.name || d.name)}, coût ${d.cost}, ${pow} PC">
     <em></em><div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="" loading="lazy" draggable="false"><s></s></div><b class="cost">${o.cost ?? d.cost}</b><b class="pow ${trend(pow, o.base ?? d.power)}">${pow}</b>
-    <i></i>${augTag(o.aug)}<span><strong>${esc(o.name || d.name)}</strong><small>${esc(A[id].name)}</small></span></button>`;
+    <i></i>${augTag(o.aug)}<span><strong>${esc(o.name || d.name)}</strong><small>${esc(label(id))}</small></span></button>`;
 }
 const trend = (pow, base) => (pow > base ? 'up' : pow < base ? 'down' : '') + (pow < 0 ? ' neg' : '');
-const STATUS = {
-  poison:['Empoisonné','#a45ad6','perd 1 PC à chaque fin de tour.'],
-  burn:['Brûlé','#f0702a','a perdu 2 PC.'],
-  sleep:['Endormi','#5aa7e8','ses talents sont inactifs.'],
-  freeze:['Gelé','#59c8d8','ses PC ne peuvent plus augmenter.'],
-};
-// pour le résumé : combien de temps ça dure, et qui y échappe
-const STATUS_MORE = {
-  poison:'Jusqu\'à ce qu\'il soit soigné. Les types Poison et Acier y échappent.',
-  burn:'Une seule perte, rendue s\'il est soigné. Les types Feu y échappent.',
-  sleep:'Dure deux fins de tour. Ses PC comptent toujours.',
-  freeze:'Dure deux fins de tour. Les types Glace y échappent.',
-};
-const badges = st => Object.keys(STATUS).filter(k => st[k]).map(k => `<u class="st ${k}" title="${STATUS[k][0]}"></u>`).join('');
 const el = html => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 
 let closing = null;                        // fiche en train de se refermer
@@ -127,15 +126,14 @@ function breakdown(g, c) {
     <dt class="tot">Total</dt><dd class="tot">${rows.reduce((s, r) => s + r[1], 0)}</dd></dl>`;
 }
 // chaque talent : son déclencheur en pastille, quand il part, puis son effet
-const statusLines = c => c ? Object.keys(STATUS).filter(k => c.st[k]).map(k => `<p class="stline"><u class="st ${k}"></u><b>${STATUS[k][0]}</b> : ${STATUS[k][2]}</p>`).join('') : '';
-const talentLines = id => textOf(id).map(l => `<p class="talent"><b class="kw ${l.key}">${l.when}</b>${l.hint ? `<em>${l.hint}</em>` : ''} ${esc(l.text)}</p>`);
+const talentLines = id => textOf(abKey(id)).map(l => `<p class="talent"><b class="kw ${l.key}">${l.when}</b>${l.hint ? `<em>${l.hint}</em>` : ''} ${esc(l.text)}</p>`);
 function details(id, opts = {}) {
   const d = CARDS[id];
   const tags = typeTags(id);
-  const lines = [`<h4>« ${esc(A[id].name)} »</h4>`, ...talentLines(id)];
-  if (id === 351) lines.push(`<p><b>Forme :</b> suit la météo du lieu (Feu, Eau ou Glace), +4 PC.</p>`);
+  const lines = [...talentLines(id)];
+  if (!lines.length) lines.push('<p class="muted">Aucune capacité.</p>');
   if (d.form) lines.push(`<p><b>Forme :</b> ${esc(d.form.text)}</p>`);
-  if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC, retire les statuts et immunise contre eux.</p>`);
+  if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC.</p>`);
   const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
   const [prev, next] = opts.nav || [];
   const looks = !store.get('full', false) ? '' : `<div class="looks" role="group" aria-label="Variante de la carte">${Scenes.LOOKS.map((name, i) =>
@@ -175,13 +173,13 @@ function screen(html) {
 function persist(more = {}) {
   if (!game || mode === 'lesson') return;                          // la partie guidée ne se garde pas
   if (online) return duel.draft({plays:staged, mega:megaPick});    // le duel a sa propre sauvegarde
-  const data = {v:1, foe:foe.id, state:game.s, staged, megaPick, shifts, ...more};
+  const data = {v:1, foe:foe.id, state:game.s, staged, megaPick, shifts, acts, ...more};
   mode === 'league' ? league.keep(data) : mode === 'daily' ? daily.keep(data) : store.set('save', data);
 }
 function saved() {
   const sv = store.get('save', null), st = sv?.state;
   const sound = sv?.v === 1 && st?.lanes?.length === 3 && st.players?.length === 2 &&
-    [...st.players.flatMap(p => [p.deck, p.hand, p.det, p.disc]), ...st.lanes.flatMap(l => l.cards)].every(a => Array.isArray(a) && a.every(c => CARDS[c.id]));
+    [...st.players.flatMap(p => [p.deck, p.hand, p.det, p.disc]), ...st.lanes.flatMap(l => l.cards)].every(a => Array.isArray(a) && a.every(c => c.tok ? PT.TOKENS[c.tok] : CARDS[c.id]));
   return sound ? sv : null;
 }
 
@@ -189,12 +187,12 @@ function saved() {
 const mine = () => game.s.players[0];
 const handCard = u => mine().hand.find(c => c.u === u);
 const energyLeft = () => mine().energy - staged.reduce((s, m) => s + game.cost(handCard(m.u)), 0);
-const canDrop = (c, i) => game.cost(c) <= energyLeft() && game.canPlay(0, c, i, staged.filter(m => m.lane === i).length);
+const canDrop = (c, i) => game.cost(c) <= energyLeft() && game.canPlay(0, c, i, staged.filter(m => m.lane === i && !game.ability(handCard(m.u) || c).skill).length, staged.length);
 
 function skeleton() {
   app.innerHTML = `<div class="table">
     <div class="foe"><div class="plate meid"><img src="${ART(menu.profile().partner)}" alt=""><b>${esc(menu.profile().name)}</b><small class="perk" id="perk"></small></div>
-      <div class="clock"><span class="turn" id="turn"></span><span class="pips" id="pips">${'<i></i>'.repeat(PT.TURNS)}</span></div>
+      <div class="clock"><span class="turn" id="turn"></span><span class="pips" id="pips"></span></div>
       <div class="plate them"><button class="avatar" id="avatar" data-go="taunt" aria-label="${foe.name}"></button>
         <div class="who"><b>${foe.name}</b><div class="foehand" id="foehand"></div><span id="foeinfo"></span></div></div></div>
     <div class="bubble" id="bubble"></div>
@@ -206,7 +204,6 @@ function skeleton() {
       <div class="cards mine" id="bot${i}" data-lane="${i}"></div></div>`).join('')}</div>
     <div class="me"><div class="hand" id="hand"></div>
       <div class="hintrow"><span class="lanesmeter" id="meter" title="Lieux : qui mène"></span><span class="hint" id="hint"></span>
-        <button class="states" data-go="states" id="states" aria-label="Résumé des états"><span></span><b></b><em>États</em></button>
         <button class="journal" data-go="log">${icon('log')}<span id="deckcount"></span></button>
         <button class="ib" data-go="speed" id="speed" aria-label="Vitesse des animations"></button></div>
       <div class="actions"><button class="ib" data-go="pause" aria-label="Pause et options">${icon('pause')}</button><div class="energy" id="energy"><b><s class="bolt"></s><span></span></b><span class="orbs"></span></div>
@@ -223,19 +220,19 @@ function energy(total, left) {
 }
 function cardNode(c) {
   let n = nodes.get(c.u);
-  if (!n) { n = el(cardHTML(c.id, {attr:`data-u="${c.u}"`})); n.style.setProperty('--tilt', ((c.u * 37) % 9 - 4) * .8 + 'deg'); nodes.set(c.u, n); }
+  if (n && n.dataset.ref !== String(refOf(c))) { const old = n; n = el(cardHTML(refOf(c), {attr:`data-u="${c.u}"`})); n.dataset.ref = refOf(c); old.replaceWith(n); nodes.set(c.u, n); }
+  if (!n) { n = el(cardHTML(refOf(c), {attr:`data-u="${c.u}"`})); n.style.setProperty('--tilt', ((c.u * 37) % 9 - 4) * .8 + 'deg'); n.dataset.ref = refOf(c); nodes.set(c.u, n); }
   return n;
 }
 // Met à jour le contenu d'une carte et renvoie ce qui a changé.
 function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
-  const d = g.card(c), form = c.lane >= 0 ? g.formOf(c) : null, m = c.mega || mega, pid = m?.pid || form?.pid || d.pid || c.id;
+  const d = g.card(c), form = c.lane >= 0 ? g.formOf(c) : null, m = c.mega || mega, pid = m?.pid || form?.pid || d.pid || c.id, ref = refOf(c);
   const power = c.lane >= 0 ? g.power(c) : g.base(c) + c.mod;
-  const status = Object.keys(STATUS).filter(k => c.st[k]).join(' ');
-  const before = n._ || {power, pid, status};
-  n._ = {power, pid, status};
-  n.className = `card ${fullCls(c.id)}${ownCls(c.id, pid)}${cls}${d.legend ? ' legend' : ''}${c.tok ? ' token' : ''}${m ? ' mega' : ''}${status ? ' ' + status : ''}`;
+  const before = n._ || {power, pid};
+  n._ = {power, pid};
+  n.className = `card ${fullCls(ref)}${ownCls(ref, pid)}${cls}${d.legend ? ' legend' : ''}${c.tok ? ' token' : ''}${m ? ' mega' : ''}${c.fl.hidden ? ' veiled' : ''}`;
   const img = n.querySelector('img');
-  const src = artOf(c.id, pid);
+  const src = artOf(ref, pid);
   if (img.getAttribute('src') !== src) { img.src = src; n.style.setProperty('--art', `url(${ART(pid)})`); }
   img.dataset.pid = pid;
   img.loading = 'eager';
@@ -243,15 +240,13 @@ function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   const p = n.querySelector('.pow');
   p.textContent = power;
   p.className = 'pow ' + trend(power, g.base(c));
-  n.querySelector('i').innerHTML = badges(c.st);
   n.querySelector('span strong').textContent = m?.name || d.name;
-  n.querySelector('span small').textContent = c.tok === 'ball' ? 'Fusion' : c.tok ? 'Invoqué' : A[c.id].name;
-  if (downs.has(c.u)) n.classList.add('facedown');
+  n.querySelector('span small').textContent = c.tok === 'ball' ? 'Fusion' : g.ability(c).name || (c.tok ? 'Invoqué' : '');
+  if (downs.has(c.u) || (c.fl.hidden && c.p)) n.classList.add('facedown');
   n.classList.toggle('ball', c.tok === 'ball');
-  n.classList.toggle('moving', shifts.some(m => m.u === c.u));
+  n.classList.toggle('moving', shifts.some(m => m.u === c.u) || acts.includes(c.u));
   if (c.aug && !n.querySelector('.boon')) n.querySelector('i').insertAdjacentHTML('afterend', augTag(c.aug));
-  const gained = status.split(' ').filter(x => x && !before.status.includes(x));
-  return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null, status:gained[0] || (before.status && !status ? 'heal' : null)};
+  return {delta:power - before.power, formed:pid !== before.pid ? form?.name || m?.name : null};
 }
 function place(container, list) {      // réordonne sans recréer les nœuds
   list.forEach((n, i) => { if (container.children[i] !== n) container.insertBefore(n, container.children[i] || null); });
@@ -319,8 +314,9 @@ function draw(g, ev = {}) {
     for (const p of [0,1]) for (const n of lanes[i][p]) n.dataset.zone = p ? 'foe' : !s.over && staged.some(m => m.u === +n.dataset.u) && g.s.players[0].hand.some(c => c.u === +n.dataset.u) ? 'staged' : 'board';
     place($('#top' + i), lanes[i][1]); place($('#bot' + i), lanes[i][0]);
     const l = hiddenLane === i ? null : g.loc(i), box = $('#place' + i), me = g.total(0, i), them = g.total(1, i);
+    const peek = !l && g.s.lanes[i].peek && !g.s.lanes[i].open ? LOCS_[g.s.lanes[i].loc].name : null;
     $('#info' + i).innerHTML = l ? `<i class="kind">${KIND[l.kind]}</i><strong>${esc(l.name)}</strong><small>${esc(l.text)}</small>${l.track ? `<span class="tracks"><b class="them">${l.track(g, i, 1)}</b><b class="mine">${l.track(g, i, 0)}</b></span>` : ''}`
-      : `<em>?</em><strong>Lieu caché</strong><small>Tour ${i + 1}</small>`;
+      : `<em>?</em><strong>${peek ? esc(peek) : g.s.lanes[i].open ? 'Lieu détruit' : 'Lieu caché'}</strong><small>Tour ${i + 1}</small>`;
     box.classList.toggle('hidden', !l);
     box.style.setProperty('--loc', l ? l.color : '#b9ad97');
     box.style.setProperty('--scene', l ? Scenes.scene(l.name) : 'none');
@@ -343,9 +339,10 @@ function draw(g, ev = {}) {
   if (tag.dataset.v !== (perk?.name || '')) { tag.dataset.v = perk?.name || ''; tag.style.setProperty('--c', perk?.color || ''); tag.innerHTML = perk ? PT.itemIcon(perk) + perk.name : ''; }
   $('.table').classList.toggle('offline', online && !s.over && !duel.online());
   $('#foehand').innerHTML = '<u></u>'.repeat(other.hand.length);
-  setText('#turn', `Tour ${s.turn}/${PT.TURNS}`);
+  setText('#turn', `Tour ${s.turn}/${s.max}`);
+  if ($('#pips').children.length !== s.max) $('#pips').innerHTML = '<i></i>'.repeat(s.max);
   [...$('#pips').children].forEach((n, i) => { n.className = i + 1 < s.turn || s.over ? 'done' : i + 1 === s.turn ? 'now' : ''; });
-  $('.table').classList.toggle('final', s.turn === PT.TURNS && !s.over);
+  $('.table').classList.toggle('final', s.turn === s.max && !s.over);
   const speed = $('#speed');
   if (speed.dataset.v !== String(FX.speed)) { speed.dataset.v = FX.speed; speed.innerHTML = icon(FX.speed > 1 ? 'fast' : 'play'); }
   const leads = [0,1,2].map(i => g.leader(i)), meter = leads.map(l => l === 0 ? 'win' : l === 1 ? 'lose' : 'tie').join();
@@ -355,11 +352,10 @@ function draw(g, ev = {}) {
       `<b>${leads.filter(l => l === 0).length}–${leads.filter(l => l === 1).length}</b>`;
   }
   $('#deckcount').textContent = `Pioche ${s.players[0].deck.length}`;
-  statesButton(g);
   const left = planning ? energyLeft() : s.players[0].energy;
   energy(s.players[0].energy, left);
-  const ready = s.players[0].prep?.map(w => w.x2 ? 'PC doublés' : `+${w.n} PC`).join(', ');     // préparé pour le prochain Pokémon
-  $('#hint').textContent = s.over ? 'Partie terminée' : waiting ? `En attente de ${foe.name}…` : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : ready ? `Prochain Pokémon : ${ready}` : 'Glissez une carte sous un lieu';
+  const ready = s.players[0].prep?.map(w => w.x2 ? 'PC doublés' : w.n ? `+${w.n} PC` : 'effet en attente').join(', ');     // préparé pour le prochain Pokémon
+  $('#hint').textContent = s.over ? 'Partie terminée' : waiting ? `En attente de ${foe.name}…` : !planning ? 'Révélation…' : megaMode ? 'Touchez le Pokémon à méga-évoluer' : selected ? 'Touchez une case allumée' : staged.length ? 'Fin de tour pour révéler' : ready ? `Prochaine carte : ${ready}` : 'Glissez une carte sous un lieu';
   const me = s.players[0], mb = $('#megabtn'), eb = $('#endbtn');
   const canMega = !me.mega && [...g.board(0), ...me.hand.filter(c => staged.some(m => m.u === c.u))].some(c => g.card(c).megas.length);
   mb.textContent = me.mega ? 'Méga utilisée' : megaPick ? 'Annuler' : 'Méga';
@@ -427,19 +423,13 @@ function animate(old, changes, ev) {
     FX.sound('ko'); FX.shake(8); FX.buzz(60);
   }
   // nombres flottants et changements de forme
-  for (const {n, delta, formed, status, cheaper} of changes) {
+  for (const {n, delta, formed, cheaper} of changes) {
     if (!n.isConnected || n.classList.contains('facedown')) continue;
     const at = FX.center(n);
     if (delta && ev.type !== 'play') {
       FX.float(at.x, at.y, (delta > 0 ? '+' : '') + delta, delta > 0 ? 'good' : 'bad');
       FX.burst(at.x, at.y, delta > 0 ? '#5dff9b' : '#ff5060', 8, {g:delta > 0 ? -250 : 600, power:110});
       n.animate(delta > 0 ? [{scale:'1'}, {scale:'1.22'}, {scale:'1'}] : [0,-7,7,-5,4,0].map(x => ({translate:x + 'px 0'})), {duration:FX.ms(380)});
-    }
-    if (status) {
-      const [label, color] = STATUS[status] || ['Soigné', '#6dffa8'];
-      FX.float(at.x, at.y + at.w * .5, label, 'name');
-      FX.ring(at.x, at.y, color, at.w);
-      if (status === 'heal') FX.burst(at.x, at.y, color, 14, {g:-150, power:120}); else FX.status(at.x, at.y, at.w, status);
     }
     if (cheaper) { FX.float(at.x, at.y - at.w * .6, 'Coût réduit', 'name'); FX.ring(at.x, at.y, '#59d4ff', at.w); }
     if (formed) { FX.float(at.x, at.y - at.w * .7, 'Forme ' + formed, 'name'); FX.ring(at.x, at.y, '#fff', at.w * 1.4); FX.burst(at.x, at.y, '#ffd84d', 20); n.animate([{transform:'rotateY(0)'}, {transform:'rotateY(360deg)', filter:'brightness(2.5)', offset:.6}, {transform:'rotateY(360deg)'}], {duration:FX.ms(600)}); }
@@ -485,7 +475,7 @@ function refuse(text, node) {
 }
 // Met la table en place pour `game` (nouvelle partie ou reprise).
 function enterTable() {
-  staged = []; megaPick = null; shifts = []; selected = null; megaMode = false; nodes = new Map();
+  staged = []; megaPick = null; shifts = []; acts = []; selected = null; megaMode = false; nodes = new Map();
   downs = new Set(); hiddenLane = null; foeStaged = [];
   overlays();
   $('#sub').textContent = (online ? 'Duel contre ' : 'Combat contre ') + foe.name;
@@ -515,7 +505,7 @@ function restore(sv) {
   const inHand = new Set(game.s.players[0].hand.map(c => c.u));
   staged = (sv.staged || []).filter(m => inHand.has(m.u));
   megaPick = sv.megaPick || null;
-  shifts = sv.shifts || [];
+  shifts = sv.shifts || []; acts = sv.acts || [];
   busy = false;
   wipe(); draw(game);
   if (game.s.over) result(); else toast(`Partie reprise au tour ${game.s.turn}`);
@@ -613,7 +603,7 @@ async function flip(n, swap, color) {
 // La carte posée de dos grandit au centre, se retourne, puis file se poser à sa place.
 async function showcase(n, c, ev) {
   const token = run, from = FX.center(n), name = c.mega?.name;
-  const big = el(cardHTML(c.id, {cls:'showcase facedown', name, pid:c.mega?.pid, power:view.base(c) + c.mod, base:view.base(c)}));
+  const big = el(cardHTML(refOf(c), {cls:'showcase facedown', name, pid:c.mega?.pid, power:view.base(c) + c.mod, base:view.base(c)}));
   document.body.append(big);
   n.style.visibility = 'hidden';
   const done = () => { big.remove(); downs.delete(ev.u); n.classList.remove('facedown'); n.style.visibility = ''; };
@@ -627,7 +617,7 @@ async function showcase(n, c, ev) {
   big.classList.remove('facedown');
   FX.sound('reveal');
   await play(['scale(1.18) perspective(800px) rotateY(-90deg)', 'scale(1) perspective(800px) rotateY(0)'], 260, 'ease-out');
-  FX.burst(innerWidth / 2, innerHeight / 2, [...colors(c.id), '#fff'], 26, {power:300});
+  FX.burst(innerWidth / 2, innerHeight / 2, [...colors(refOf(c)), '#fff'], 26, {power:300});
   FX.float(innerWidth / 2, innerHeight / 2 + big.offsetHeight * .62, ev.p ? `${foe.name} joue` : 'Vous jouez', 'name');
   await FX.wait(620);
   await play(['scale(1)', `translate(${dx}px,${dy}px) scale(${small})`], 250, 'cubic-bezier(.6,0,.9,.6)');
@@ -649,7 +639,7 @@ async function showLane(g, i, ev) {
   if (token !== run) return big.remove();
   big.className = 'bigplace front';
   big.style.setProperty('--scene', Scenes.scene(l.name));
-  big.innerHTML = `<div class="scene"></div><i>${l.region}</i><strong>${esc(l.name)}</strong><b>${PT.KINDS[l.kind][1]}</b><small>${esc(l.text)}</small>`;
+  big.innerHTML = `<div class="scene"></div><strong>${esc(l.name)}</strong><b>${PT.KINDS[l.kind][1]}</b><small>${esc(l.text)}</small>`;
   await play([['scale(1.1) rotateY(-90deg)'], ['scale(1) rotate(1.5deg)']], 270, 'ease-out');
   if (token !== run) return big.remove();
   FX.sound('reveal'); FX.burst(innerWidth / 2, innerHeight / 2, [l.color, '#ffd84d', '#fff'], 36, {power:320});
@@ -668,20 +658,20 @@ async function endTurn() {
   busy = true; selected = null; megaMode = false;
   // copie de l'état d'avant le tour : l'écran part de là, la partie réelle avance d'un coup
   const before = new Game(JSON.parse(JSON.stringify(game.s)));
-  const moves = staged.slice(), mega = megaPick, moved = shifts.slice(), token = run;
+  const moves = staged.slice(), mega = megaPick, moved = shifts.slice(), acted = acts.slice(), token = run;
   waiting = online;
   draw(before);                            // boutons verrouillés dès le premier instant
-  if (online) return duelTurn(before, moves, duel.commit({plays:moves, mega}), true);
+  if (online) return duelTurn(before, moves, duel.commit({plays:moves, mega, moves:moved, acts:acted}), true);
   await new Promise(r => setTimeout(r, 30));            // le temps d'afficher avant que le bot réfléchisse
   if (token !== run) return;
   const bot = Bot.plan(game, 1, botLevel());            // le bot ne voit pas vos cartes en attente
   const frames = [];
   game.hook = (ev, state) => frames.push({ev, state});
-  game.endTurn([{plays:moves, mega, moves:moved}, bot]);
+  game.endTurn([{plays:moves, mega, moves:moved, acts:acted}, bot]);
   delete game.hook;
   // le tour est joué : on l'écrit tout de suite, recharger pendant l'animation ne perd rien
-  shifts = [];
-  persist({staged:[], megaPick:null, shifts:[]});
+  shifts = []; acts = [];
+  persist({staged:[], megaPick:null, shifts:[], acts:[]});
   if (game.s.over && mode !== 'lesson') { menu.record(game.s.winner); if (mode === 'league') league.record(game.s.winner); if (mode === 'daily') daily.record(game); }
   await faceDown(moves);
   await playOut(before, moves, bot.plays, frames, token);
@@ -715,16 +705,16 @@ async function playOut(before, moves, theirs, frames, token) {
     prev = g;
   }
   if (token !== run) return;
-  staged = []; megaPick = null; shifts = []; downs.clear(); foeStaged = [];
+  staged = []; megaPick = null; shifts = []; acts = []; downs.clear(); foeStaged = [];
   busy = false; draw(game);
   if (game.s.over) result();
 }
 // Bandeau d'annonce : le sceau du type, le nom du talent et son déclencheur.
 async function cutIn(id, p, when) {
-  if (FX.low || FX.calm) return;
+  if (FX.low || FX.calm || !CARDS[id]) return;
   const [t1, t2] = colors(id);
   const n = el(`<div class="cutin ${p ? 'them' : ''}" style="--h1:${t1};--h2:${t2}"><s></s><i class="sigil">${TYPES[CARDS[id].types[0]][0]}</i>
-    <div><small>${esc(CARDS[id].name)} · ${Talents.WHEN[when || 'A'][0]}</small><b>${esc(A[id].name)}</b></div></div>`);
+    <div><small>${esc(CARDS[id].name)} · ${Talents.WHEN[when || 'A'][0]}</small><b>${esc(label(id))}</b></div></div>`);
   document.body.append(n);
   FX.sound('big');
   const dir = p ? -1 : 1;
@@ -751,20 +741,20 @@ async function step(ev, g, prev) {
     draw(g, ev);
     n = nodes.get(ev.u);
     if (!n?.isConnected) return;
-    const big = CARDS[c.id].cost >= 5 || CARDS[c.id].legend;
+    const big = infoOf(refOf(c)).cost >= 5 || infoOf(refOf(c)).legend;
     const slam = n.animate([{transform:`scale(${big ? 2.1 : 1.45})`, zIndex:30}, {transform:'scale(.9)', offset:.7}, {transform:'none'}], {duration:FX.ms(big ? 480 : 300), easing:'cubic-bezier(.5,0,.8,.4)'});
     await slam.finished.catch(() => {});
     const at = FX.center(n);
-    FX.ring(at.x, at.y, colors(c.id)[0], at.w * (big ? 2.4 : 1.4));
-    FX.burst(at.x, at.y + at.w * .5, [...colors(c.id), '#fff'], big ? 34 : 12, {power:big ? 320 : 180});
+    FX.ring(at.x, at.y, colors(refOf(c))[0], at.w * (big ? 2.4 : 1.4));
+    FX.burst(at.x, at.y + at.w * .5, [...colors(refOf(c)), '#fff'], big ? 34 : 12, {power:big ? 320 : 180});
     FX.sound(big ? 'big' : 'play'); FX.buzz(big ? 45 : 15);
     if (big) FX.shake(9);
     if (big && ev.p) talk('big', 'happy');
     await FX.wait(big ? 420 : 180);
   } else if (ev.type === 'ability' || ev.type === 'loc') {
     const all = x => x.board(0).concat(x.board(1));
-    const before = new Map(all(prev).map(c => [c.u, [prev.power(c), c.lane, JSON.stringify(c.st)]]));
-    const hit = all(g).filter(c => { const b = before.get(c.u); return !b || b[0] !== g.power(c) || b[1] !== c.lane || b[2] !== JSON.stringify(c.st); });
+    const before = new Map(all(prev).map(c => [c.u, [prev.power(c), c.lane, JSON.stringify(c.fl.hidden || c.ab)]]));
+    const hit = all(g).filter(c => { const b = before.get(c.u); return !b || b[0] !== g.power(c) || b[1] !== c.lane || b[2] !== JSON.stringify(c.fl.hidden || c.ab); });
     const gone = [...before.keys()].filter(u => !all(g).some(c => c.u === u));
     const stored = l => l.reduce((t, c) => t + c.mod, 0);      // PC inscrits sur des cartes pas encore jouées
     const drewOrGained = [0,1].some(p => { const a = prev.s.players[p], b = g.s.players[p];
@@ -780,7 +770,7 @@ async function step(ev, g, prev) {
       // les grosses cartes annoncent leur talent en grand
       if (id && !ev.label && ev.when !== 'F' && (CARDS[id].cost >= 5 || CARDS[id].legend)) await cutIn(id, ev.p ?? who.p, ev.when);
       if (token !== run) return;
-      if (id) { FX.float(at.x, at.y - at.w * .5, ev.label || A[id].name, 'name'); if (ev.when && ev.when !== 'A') FX.float(at.x, at.y + at.w * .9, Talents.WHEN[ev.when][0], 'kwfloat'); }
+      if (id) { FX.float(at.x, at.y - at.w * .5, ev.label || label(id), 'name'); if (ev.when && ev.when !== 'A') FX.float(at.x, at.y + at.w * .9, Talents.WHEN[ev.when][0], 'kwfloat'); }
       src.animate([{scale:'1'}, {scale:'1.2', filter:'brightness(1.7)'}, {scale:'1'}], {duration:FX.ms(360)});
       FX.sound('pick');
       await FX.wait(260);
@@ -810,6 +800,12 @@ async function step(ev, g, prev) {
     if (lost(1)) talk('hurt', 'wow'); else if (lost(0)) talk('gloat', 'happy');
     else if (down && hit.some(c => c.p === 1 && g.power(c) < (before.get(c.u)?.[0] ?? 0))) emote('angry');
     await FX.wait(480);
+  } else if (ev.type === 'skill') {
+    staged = staged.filter(m => m.u !== ev.u); foeStaged = foeStaged.filter(m => m.u !== ev.u); downs.delete(ev.u);
+    const at = FX.center($('#place' + ev.lane));
+    FX.float(at.x, at.y + (ev.p ? -40 : 40), `${infoOf(ev.ref).name} !`, 'name'); FX.ring(at.x, at.y, colors(ev.ref)[0], 90); FX.sound('big');
+    draw(g, ev);
+    await FX.wait(520);
   } else if (ev.type === 'mega') {
     if (megaPick?.u === ev.u) megaPick = null;
     const n = nodes.get(ev.u);
@@ -829,7 +825,7 @@ async function step(ev, g, prev) {
     await showLane(g, ev.lane, ev);
   } else if (ev.type === 'turn') {
     FX.sound('turn');
-    await FX.banner('Tour ' + ev.turn, ev.turn === PT.TURNS ? 'Dernier tour !' : `${g.s.players[0].energy} Énergie`, 600);
+    await FX.banner('Tour ' + ev.turn, ev.turn === g.s.max ? 'Dernier tour !' : `${g.s.players[0].energy} Énergie`, 600);
     if (token === run) draw(g, ev);
   } else if (ev.type === 'tick') {
     draw(g, ev); await FX.wait(250);
@@ -874,7 +870,7 @@ async function result(forfeited = false) {
 // ---------- pause, journal, abandon ----------
 function pause() {
   const over = game.s.over;
-  sheet(`<h3>Pause</h3><p class="center">Tour ${view.s.turn}/${PT.TURNS} contre ${esc(foe.name)}</p>
+  sheet(`<h3>Pause</h3><p class="center">Tour ${view.s.turn}/${view.s.max} contre ${esc(foe.name)}</p>
     <div class="menulist">
       <button class="btn primary" data-close>${icon('play')} Reprendre</button>
       <button class="btn" data-go="log">${icon('log')} Journal de la partie</button>
@@ -882,28 +878,6 @@ function pause() {
       <button class="btn" data-go="leave">${icon('exit')} ${over ? 'Accueil' : online ? 'Accueil (le duel reste ouvert)' : mode === 'lesson' ? 'Quitter la partie guidée' : 'Accueil (la partie est gardée)'}</button>
       ${over || mode === 'lesson' ? '' : `<button class="btn danger" data-go="${online ? 'askduel' : 'askabandon'}">${icon('flag')} Abandonner</button>`}
     </div>${menu.quickOptions()}`, 'pause');
-}
-// ---------- le résumé des états ----------
-const afflicted = (g, key) => [0, 1].flatMap(p => g.board(p).filter(c => c.st[key]));
-// le bouton montre un point par état présent, avec le nombre de Pokémon touchés
-function statesButton(g) {
-  const found = Object.keys(STATUS).map(k => [k, afflicted(g, k).length]).filter(x => x[1]), b = $('#states'), v = found.join();
-  if (b.dataset.v === v) return;
-  const more = found.reduce((s, x) => s + x[1], 0) > +(b.dataset.n || 0);
-  b.dataset.v = v; b.dataset.n = found.reduce((s, x) => s + x[1], 0);
-  b.classList.toggle('any', !!found.length);
-  b.firstChild.innerHTML = found.map(([k, n]) => `<u class="st ${k}"></u>${n}`).join('');
-  b.children[1].textContent = b.dataset.n > 0 ? b.dataset.n : '';       // en paysage, seul le total tient
-  if (more) b.animate([{scale:'1'}, {scale:'1.25'}, {scale:'1'}], {duration:FX.ms(420), easing:SPRING});
-}
-function statesSheet() {
-  const g = view;
-  const who = (c, k) => `<li class="${c.p ? 'theirs' : 'mine'}"><img src="${artOf(c.id, g.card(c).pid || c.id)}" alt=""><span><b>${esc(g.name(c))}</b><small>${c.p ? 'Adverse' : 'À toi'} · ${esc(g.loc(c.lane)?.name || `lieu ${c.lane + 1}`)}${k === 'sleep' || k === 'freeze' ? ` · encore ${c.st[k]} tour${c.st[k] > 1 ? 's' : ''}` : ''}</small></span></li>`;
-  sheet(`<div class="dh"><h2>États</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody">${Object.entries(STATUS).map(([k, [name, color, text]]) => { const list = afflicted(g, k);
-      return `<section class="state ${list.length ? '' : 'none'}" style="--c:${color}"><h4><u class="st ${k}"></u>${name}<b>${list.length || ''}</b></h4>
-        <p>${text[0].toUpperCase() + text.slice(1)} <small>${STATUS_MORE[k]}</small></p>${list.length ? `<ul>${list.map(c => who(c, k)).join('')}</ul>` : ''}</section>`; }).join('')}
-      <p class="muted">Les Méga-Évolutions et quelques talents protègent de tous les états ; certains lieux et talents soignent.</p></div>`, 'drawer');
 }
 function journal() {
   const turns = new Map();
@@ -946,14 +920,14 @@ function abandon() {
 function play() {
   const sv = saved();
   if (!sv || sv.state.over) return start();
-  sheet(`<h3>Une partie est en cours</h3><p class="center">Tour ${sv.state.turn}/${PT.TURNS} contre ${esc(Trainers.get(sv.foe).name)}.</p>
+  sheet(`<h3>Une partie est en cours</h3><p class="center">Tour ${sv.state.turn}/${sv.state.max || PT.TURNS} contre ${esc(Trainers.get(sv.foe).name)}.</p>
     <div class="row"><button class="btn primary" data-go="resume">Reprendre</button><button class="btn" data-go="newgame">Nouvelle partie</button></div>
     <p class="center muted">Une nouvelle partie compte la précédente comme une défaite.</p>`);
 }
 function offerResume(sv) {
   const t = Trainers.get(sv.foe), g = new Game(sv.state);
   const rows = lanesScore(g);
-  sheet(`<div class="versus">${face(t)}<q>${esc(t.name)} t'attend.</q></div><h3>Reprendre la partie ?</h3><p class="center">Tour ${g.s.turn}/${PT.TURNS}</p>${rows}
+  sheet(`<div class="versus">${face(t)}<q>${esc(t.name)} t'attend.</q></div><h3>Reprendre la partie ?</h3><p class="center">Tour ${g.s.turn}/${g.s.max}</p>${rows}
     <div class="row"><button class="btn primary pulse" data-go="resume">Reprendre</button><button class="btn danger" data-go="askabandon">Abandonner</button></div>
     <div class="row"><button class="link" data-close>Plus tard</button></div>`);
 }
@@ -1118,7 +1092,7 @@ function stage(u, lane) {
   draw(game);
   FX.sound('drop'); FX.buzz(15);
   // l'anneau part quand la carte a fini de glisser, sur sa nouvelle place
-  setTimeout(() => { const n = nodes.get(u); if (n?.isConnected) { const at = FX.center(n); FX.ring(at.x, at.y, colors(c.id)[0], at.w); } }, FX.ms(300));
+  setTimeout(() => { const n = nodes.get(u); if (n?.isConnected) { const at = FX.center(n); FX.ring(at.x, at.y, colors(refOf(c))[0], at.w); } }, FX.ms(300));
 }
 function unstage(u) {
   staged = staged.filter(m => m.u !== u);
@@ -1134,8 +1108,9 @@ function shift(u, lane) {
 }
 function moveButtons(u) {
   const c = game.board(0).find(x => x.u === u);
-  if (!c || c.aug !== 'mobile') return '';
-  return [0,1,2].filter(i => game.canMove(c, i)).map(i => `<button class="btn primary" data-shift="${u}:${i}">Déplacer vers ${esc(game.loc(i)?.name || `le lieu ${i + 1}`)}</button>`).join('');
+  if (!c) return '';
+  const act = game.canActivate(c) ? `<button class="btn gold" data-act="${u}">${acts.includes(u) ? 'Annuler l\'activation' : 'Activer'}</button>` : '';
+  return act + [0,1,2].filter(i => game.canMove(c, i)).map(i => `<button class="btn primary" data-shift="${u}:${i}">Déplacer vers ${esc(game.loc(i)?.name || `le lieu ${i + 1}`)}</button>`).join('');
 }
 function chooseMega(u) {
   const c = handCard(u) || game.board(0).find(x => x.u === u);
@@ -1150,11 +1125,11 @@ function chooseMega(u) {
 function inspect(u, buttons) {
   const g = view, c = g.board(0).concat(g.board(1), g.s.players[0].hand).find(x => x.u === u);
   if (!c) return;
-  if (c.tok) return sheet(`<div class="dh"><h2>${esc(g.name(c))}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody"><div>${tagsFor(g.typesOf(c))}</div><p><b>${g.power(c)} PC</b></p>${calledBy(c)}${breakdown(g, c)}${statusLines(c)}</div>`, 'drawer');
+  if (c.tok || c.ab !== undefined || c.fl.hidden) return sheet(`<div class="dh"><h2>${esc(g.name(c))}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
+    <div class="dbody"><div>${tagsFor(g.typesOf(c))}</div><p><b>${g.value(c)} PC</b> · coût ${g.card(c).cost}</p>${cardText(g, c)}${breakdown(g, c)}${buttons ? `<div class="row">${buttons}</div>` : ''}</div>`, 'drawer');
   const f = c.lane >= 0 ? g.formOf(c) : null;
   details(c.id, {card:{power:c.lane >= 0 ? g.power(c) : g.base(c) + c.mod, base:g.base(c), pid:c.mega?.pid || f?.pid, name:c.mega?.name},
-    buttons, extra:breakdown(g, c) + statusLines(c) + (f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : '')});
+    buttons, extra:breakdown(g, c) + (g.ability(c).peek && c.lane >= 0 && !c.p ? `<p>${esc(g.ability(c).peek(g, c))}</p>` : '') + (f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : '')});
 }
 function tapCard(n) {
   const u = +n.dataset.u, zone = n.dataset.zone;
@@ -1178,10 +1153,10 @@ function showPeek(target) {
   if (target.matches('.place')) {
     const l = view && hiddenLane !== +target.dataset.lane && view.loc(+target.dataset.lane);
     if (!l) return;
-    html = `<div class="peektext"><div class="locart" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p></div>`;
+    html = `<div class="peektext"><div class="locart" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><p><b>${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p></div>`;
   } else {
     const u = +target.dataset.u, c = u && game && view.board(0).concat(view.board(1), view.s.players[0].hand).find(x => x.u === u);
-    const id = c ? c.id : +(target.dataset.id || target.dataset.rm || target.dataset.peek);
+    const id = c ? refOf(c) : +(target.dataset.id || target.dataset.rm || target.dataset.peek);
     if (!id || target.classList.contains('facedown')) return;
     const d = c ? view.card(c) : CARDS[id], form = c && c.lane >= 0 ? view.formOf(c) : null;
     const base = c ? view.base(c) : d.power + (+target.dataset.lv || 0);      // `lv` : deck d'aventure entraîné
@@ -1189,7 +1164,7 @@ function showPeek(target) {
     const art = c?.tok ? {pid:d.pid, name:d.name, base, cost:d.cost} : {pid:c?.mega?.pid || form?.pid, name:c?.mega?.name, base};
     const aug = c ? c.aug : target.dataset.aug;
     html = cardHTML(id, {power, aug, cost:c ? view.cost(c) : CARDS[id].cost - ({cost1:1, cost2:2}[aug] || 0), ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
-      ${c?.tok ? calledBy(c) : `<h4>« ${esc(A[id].name)} »</h4>${talentLines(id).join('')}`}${statusLines(c)}
+      ${c ? cardText(view, c) : talentLines(id).join('')}
       ${form ? `<p><b>Forme ${esc(form.name)}</b> active</p>` : d.form ? `<p><b>Forme :</b> ${esc(d.form.text)}</p>` : ''}
       ${augLine(aug)}${c ? breakdown(view, c) : base > d.power ? `<p class="good">+${base - d.power} PC d'entraînement</p>` : ''}</div>`;
   }
@@ -1221,7 +1196,7 @@ addEventListener('pointerdown', e => {
   const n = e.target.closest('.card[data-u]');
   swallow = false;
   if (!n || !game || busy || game.s.over || e.button) return;
-  const agile = n.dataset.zone === 'board' && game.board(0).some(c => c.u === +n.dataset.u && c.aug === 'mobile');
+  const agile = n.dataset.zone === 'board' && game.board(0).some(c => c.u === +n.dataset.u && [0,1,2].some(i => game.canMove(c, i)));
   if (!agile && !['hand','staged'].includes(n.dataset.zone)) return;
   drag = {n, u:+n.dataset.u, x:e.clientX, y:e.clientY, px:e.clientX, ghost:null, lane:null};
 });
@@ -1317,7 +1292,7 @@ document.addEventListener('click', e => {
   if (!game) return;
   if (d.go === 'pause') return pause();
   if (d.go === 'log') return journal();
-  if (d.go === 'states') return statesSheet();
+  if (d.act) { const u = +d.act; acts = acts.includes(u) ? acts.filter(x => x !== u) : [...acts, u]; closeModal(); FX.sound('up'); draw(game); return persist(); }
   if (d.go === 'leave') { closeModal(); return menu.home(); }
   if (d.go === 'taunt') return online ? emote('happy') : talk('intro', 'happy');
   if (d.go === 'speed') { FX.speed = FX.speed > 1 ? 1 : 2.2; store.set('speed', FX.speed); t.dataset.v = FX.speed; t.innerHTML = icon(FX.speed > 1 ? 'fast' : 'play'); return toast(FX.speed > 1 ? 'Animations rapides' : 'Animations normales'); }
@@ -1328,13 +1303,13 @@ document.addEventListener('click', e => {
   if (busy) return;
   if (d.go === 'end') return endTurn();
   if (d.shift) { const [u, lane] = d.shift.split(':').map(Number); closeModal(); return shift(u, lane); }
-  if (d.go === 'undo') { staged = []; megaPick = null; shifts = []; megaMode = false; selected = null; FX.sound('pick'); return draw(game); }
+  if (d.go === 'undo') { staged = []; megaPick = null; shifts = []; acts = []; megaMode = false; selected = null; FX.sound('pick'); return draw(game); }
   if (d.go === 'mega') { if (megaPick) megaPick = null; else megaMode = !megaMode; selected = null; FX.sound('pick'); return draw(game); }
   if (t.matches('.cards')) return selected ? stage(selected, +d.lane) : undefined;
   if (d.lane !== undefined) {
     if (selected) return refuse('Posez la carte dans votre moitié, sous le lieu.', $('#bot' + d.lane));
     const l = view.loc(+d.lane);
-    if (l) sheet(`<div class="locart" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><p><b>${l.region} · ${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
+    if (l) sheet(`<div class="locart" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><p><b>${PT.KINDS[l.kind][1]}</b></p><p>${esc(l.text)}</p><div class="row"><button class="btn" data-close>Fermer</button></div>`);
   }
 });
 document.addEventListener('input', e => {

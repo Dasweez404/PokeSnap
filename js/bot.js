@@ -8,14 +8,15 @@ const {CARDS, Game} = PT;
 function enumerate(g, p, limit = 900) {
   const pl = g.s.players[p], out = [[]];
   const walk = (start, energy, plays, used) => {
+    if (plays.length >= 4 && out.length > limit * 4) return;
     for (let k = start; k < pl.hand.length; k++) {
       const c = pl.hand[k], cost = g.cost(c);
       if (cost > energy) continue;
       for (let i = 0; i < 3; i++) {
-        if (!g.canPlay(p, c, i, used[i])) continue;
-        const next = [...plays, {u:c.u, lane:i}];
+        if (!g.canPlay(p, c, i, used[i], plays.length)) continue;
+        const next = [...plays, {u:c.u, lane:i}], room = g.ability(c).skill ? 0 : 1;
         out.push(next);
-        used[i]++; walk(k + 1, energy - cost, next, used); used[i]--;
+        used[i] += room; walk(k + 1, energy - cost, next, used); used[i] -= room;
       }
     }
   };
@@ -27,9 +28,9 @@ function enumerate(g, p, limit = 900) {
 // Probabilité estimée de gagner au moins 2 lieux, plus la valeur gardée pour la suite.
 // La position évaluée ne contient pas encore les cartes adverses de ce tour (jeu simultané).
 function evaluate(g, p) {
-  const left = PT.TURNS - g.s.turn;                       // tours après celui-ci
+  const left = g.s.max - g.s.turn;                       // tours après celui-ci
   let coming = 0;                                         // énergie que l'adversaire peut encore dépenser
-  for (let t = g.s.turn; t <= PT.TURNS; t++) coming += t;
+  for (let t = g.s.turn; t <= g.s.max; t++) coming += t;
   let points = 0;
   // PC que les talents « à répétition » devraient encore ajouter
   const later = (q, i) => left ? g.side(q, i).reduce((s, c) => s + g.card(c).growth, 0) * left * .7 : 0;
@@ -53,10 +54,10 @@ function evaluate(g, p) {
 
 function megaOptions(g, p, plays) {
   if (g.s.players[p].mega) return [null];
-  const later = g.s.turn < PT.TURNS;
+  const later = g.s.turn < g.s.max;
   const cards = g.board(p).concat(plays.map(m => g.s.players[p].hand.find(c => c.u === m.u)));
   const opts = [null];
-  for (const c of cards) g.card(c).megas.forEach((_, i) => opts.push({u:c.u, i, keepCost:later ? (6 - g.s.turn) * 1.5 : 0}));
+  for (const c of cards) g.card(c).megas.forEach((_, i) => opts.push({u:c.u, i, keepCost:later ? (g.s.max - g.s.turn) * 1.5 : 0}));
   return opts;
 }
 
@@ -66,9 +67,9 @@ function plan(g, p, level = 'expert') {
   const root = g.clone(seed);
   root.s.sim = true;
   for (const pl of root.s.players) root.shuffle(pl.deck);   // ne pas connaître la prochaine carte
-  const simulate = (plays, mega) => {
-    const sim = root.clone();
-    sim.endTurn(p ? [{}, {plays, mega}] : [{plays, mega}, {}], [p, 1 - p]);
+  const simulate = (plays, mega, extra = {}) => {
+    const sim = root.clone(), mine = {plays, mega, ...extra};
+    sim.endTurn(p ? [{}, mine] : [mine, {}], [p, 1 - p]);
     return evaluate(sim, p) - (mega?.keepCost || 0);
   };
   const scored = enumerate(root, p, level === 'expert' ? 900 : 250)
@@ -83,17 +84,30 @@ function plan(g, p, level = 'expert') {
       if (score > best.score) best = {plays:cand.plays, mega, score};
     }
   }
-  return best;
+  // activations et déplacements : on les ajoute un par un tant qu'ils améliorent le tour
+  const acts = [], moves = [];
+  for (const c of root.board(p)) {
+    if (root.canActivate(c)) {
+      const score = simulate(best.plays, best.mega, {acts:[...acts, c.u], moves});
+      if (score > best.score) { acts.push(c.u); best = {...best, score}; }
+    }
+    let to = null;
+    for (const i of [0,1,2].filter(i => root.canMove(c, i))) {
+      const score = simulate(best.plays, best.mega, {acts, moves:[...moves, {u:c.u, lane:i}]});
+      if (score > best.score) { to = i; best = {...best, score}; }
+    }
+    if (to !== null) moves.push({u:c.u, lane:to});
+  }
+  return {...best, acts, moves};
 }
 
 // Stratégies qui ne tiennent pas à un type : cartes dont les talents se répondent
 const PLANS = {
-  destruction:/^(D|X renait)|det|sacrifie|mange|boom|ranime/,
-  defausse:/^X|def|jette/,
-  mouvement:/^M|rallie|fuit|\bdep\b|souffle f/,
+  destruction:/détrui|destruction/i,
+  defausse:/défauss/i,
+  mouvement:/déplac|autre lieu|autre emplacement|décale/i,
 };
-const clauses = c => PT.A[c.key].list.map(q => `${q.when} ${q.verb} ${q.per || ''} ${q.target}`);
-const fits = (c, plan) => clauses(c).some(s => plan.test(s) || (plan === PLANS.defausse && s[0] === 'X'));
+const fits = (c, plan) => PT.textOf(c.id).some(l => plan.test(l.text));
 
 // Deck de 12 : une bonne courbe, une idée directrice (un type ou une stratégie) et deux méga-évolutions possibles.
 // `core` : des cartes imposées (les Pokémon d'un dresseur), complétées autour de son `type`.

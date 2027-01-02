@@ -33,9 +33,7 @@ const COND = {
   plein:['si votre côté de ce lieu est plein', (g,c) => g.full(c.p, laneOf(c)), .2],
   nombre:['s\'il y a au moins 2 adversaires ici', (g,c) => foes(g,c).length >= 2, .5],
   vide:['s\'il n\'y a aucun adversaire ici', (g,c) => !foes(g,c).length, .3],
-  statut:['si un adversaire ici a un statut', (g,c) => foes(g,c).some(f => g.hasStatus(f)), .3],
   degat:['si ses PC ont été réduits', (g,c) => c.mod < 0, .25],
-  dort:['tant qu\'il dort', (g,c) => !!c.st.sleep, .5],
   detruit:['si un de vos Pokémon a été détruit', (g,c) => g.s.players[c.p].lost > 0, .3],
   mainvide:['si votre main est vide', (g,c) => !g.s.players[c.p].hand.length, .15],
   main:['si vous avez au moins 3 cartes en main', (g,c) => g.s.players[c.p].hand.length >= 3, .6],
@@ -54,7 +52,6 @@ const PER = {
   det:['par Pokémon détruit chez vous', (g,c) => Math.min(5, g.s.players[c.p].lost), .8],
   def:['par carte que vous avez défaussée', (g,c) => Math.min(5, g.s.players[c.p].tossed), .6],
   dep:['par déplacement de vos Pokémon', (g,c) => Math.min(5, g.s.players[c.p].moves), .8],
-  stat:['par adversaire ayant un statut', (g,c) => g.board(1 - c.p).filter(f => g.hasStatus(f)).length, 1],
   aff:['par Pokémon en jeu ayant perdu des PC', g => Math.min(5, g.weakened()), 2],
   type:['par allié ici du même type', (g,c) => mates(g,c).filter(a => g.typesOf(a).some(t => isType(g,c,t))).length, .9],
   eng:['par Énergie non dépensée', (g,c) => g.s.players[c.p].energy, .7],
@@ -68,7 +65,6 @@ const TARGET = {
   f:['à l\'adversaire le plus faible ici', (g,c) => [g.weakest(foes(g,c))], .7],
   '*f':['à tous les adversaires ici', (g,c) => foes(g,c), 1.7],
   z:['aux adversaires ici à 0 PC ou moins', (g,c) => foes(g,c).filter(f => g.power(f) <= 0), .3],
-  S:['aux adversaires ici ayant un statut', (g,c) => foes(g,c).filter(f => g.hasStatus(f)), .6],
   Fp:['à l\'adversaire le plus fort de chaque lieu', (g,c) => [0,1,2].map(i => g.strongest(g.side(1 - c.p, i))), 2.1],
   Rp:['à un adversaire au hasard dans chaque lieu', (g,c) => [0,1,2].map(i => g.pick(g.side(1 - c.p, i))), 1.8],
   Y:['à tous les adversaires en jeu', (g,c) => g.foes(c), 3],
@@ -124,11 +120,7 @@ const SUMMON = {
 const VERB = {
   '+':{text:gain, run:(g,c,l,n) => each(l).forEach(x => g.boost(x, n)), value:(n,w) => n * w},
   '-':{text:loss, run:(g,c,l,n) => each(l).forEach(x => g.boost(x, -n)), value:(n,w,k) => k === 'moi' ? -n : k === 'tous' || k === '*a' ? -n * w * .5 : n * w},
-  brule:{text:(n,k) => `brûle ${direct(k)}`, run:(g,c,l) => each(l).forEach(x => g.burn(x)), value:(n,w) => 1.6 * w},
-  poison:{text:(n,k) => `empoisonne ${direct(k)}`, run:(g,c,l) => each(l).forEach(x => g.poison(x)), value:(n,w) => 1.8 * w},
-  dort:{text:(n,k) => k === 'moi' ? 's\'endort' : `endort ${direct(k)}`, run:(g,c,l) => each(l).forEach(x => { if (x === c) c.st.sleep = 99; else g.sleep(x); }), value:(n,w,k) => k === 'moi' ? -1 : w},
-  fige:{text:(n,k) => `fige ${direct(k)} (plus aucun gain de PC)`, run:(g,c,l) => each(l).forEach(x => g.freeze(x)), value:(n,w) => .9 * w},
-  soin:{text:(n,k) => k === 'moi' ? 'retrouve ses PC perdus et se soigne' : `rend leurs PC perdus et soigne ${direct(k).replace(/^tous /, '')}`,
+  soin:{text:(n,k) => k === 'moi' ? 'retrouve ses PC perdus' : `rend leurs PC perdus ${TARGET[k][0]}`,
     run:(g,c,l) => each(l).forEach(x => g.heal(x)), value:(n,w) => .7 * w},
   reset:{text:(n,k) => `annule les bonus de PC de ${direct(k)}`, run:(g,c,l) => each(l).forEach(x => g.shift(x, -Math.max(0, x.mod))), value:(n,w) => w},
   vole:{text:(n,k) => `vole ${n} PC ${TARGET[k][0]}`, run:(g,c,l,n) => each(l).forEach(x => { const had = x.mod; g.boost(x, -n); g.boost(c, had - x.mod); }), value:(n,w) => n * 1.8 * w},
@@ -150,14 +142,14 @@ const VERB = {
   boom:{text:() => 'se détruit', self:true, value:() => -3, run:(g,c) => g.destroy(c)},
   ranime:{text:() => 'ramène ici votre dernier Pokémon détruit', self:true, value:() => 2,
     run:(g,c) => { const x = g.s.players[c.p].det.filter(y => y !== c).pop(), to = laneOf(c);
-      if (x && to >= 0 && !g.full(c.p, to)) { g.cure(x); g.shift(x, Math.max(0, -x.mod)); g.place(x, c.p, to); } }},
+      if (x && to >= 0 && !g.full(c.p, to)) { g.shift(x, Math.max(0, -x.mod)); g.place(x, c.p, to); } }},
   renait:{text:n => `revient en jeu avec +${n} PC (une fois)`, self:true, value:n => 2 + .7 * n,
     run:(g,c,l,n) => { if (c.fl.back) return; const last = c.fl.lastLane;
       const to = last !== undefined && !g.full(c.p, last) ? last : g.pick([0,1,2].filter(i => !g.full(c.p, i)));
       if (to === null) return; c.fl.back = 1; g.shift(c, Math.max(0, -c.mod)); g.place(c, c.p, to); g.boost(c, n); }},
   essaime:{text:() => 'place une copie de lui dans un autre lieu (une fois)', self:true, value:() => 3.5,
     run:(g,c) => { const to = g.pick(g.otherLanes(laneOf(c)).filter(i => !g.full(c.p, i))); if (c.fl.split || to === null) return;
-      const x = g.make(c.id, c.p, c.lv); c.fl.split = x.fl.split = 1; x.mod = c.mod; if (c.log) x.log = c.log.map(e => [...e]); g.place(x, c.p, to); }},
+      const x = g.make(c.id, c.p, c.lv); c.fl.split = x.fl.split = x.fl.made = 1; x.mod = c.mod; if (c.log) x.log = c.log.map(e => [...e]); g.place(x, c.p, to); }},
   dupe:{text:() => 'copie dans votre main l\'adversaire le plus fort ici', self:true, value:() => 2.5,
     run:(g,c) => { const x = g.strongest(foes(g,c).filter(f => !f.tok)); if (x) g.give(c.p, x.id); }},
   defausse:{text:n => `défaussez ${cards(n)} au hasard`, self:true, value:n => -1.8 * n,
@@ -172,7 +164,8 @@ const VERB = {
     run:(g,c,l,n,k) => { const here = laneOf(c); if (here < 0) return;
       for (const spot of SUMMON[k].spots) {
         const lane = spot === 'ici' ? here : g.pick(g.otherLanes(here).filter(i => !g.full(c.p, i)));
-        g.summon(c, SUMMON[k].who(g), lane);
+        const w = SUMMON[k].who(g);
+        g.summon(c.p, w.tok ?? w.id, lane);
       } }},
   rejoue:{text:() => 'rejoue l\'effet d\'Arrivée d\'un de vos alliés ici', self:true, value:() => 2.2,
     run:(g,c) => { const x = mates(g,c).find(y => g.ability(y).arrive && !g.ability(y).copycat); if (x) g.ability(x).arrive(g, x); }},
@@ -187,8 +180,6 @@ const VERB = {
 
 // propriétés permanentes : [texte, clé, valeur]
 const FLAGS = {
-  immu:['immunisé contre les statuts', 'immune', .5],
-  garde:['vous et vos alliés ici êtes immunisés contre les statuts', 'guard', 1],
   solide:['ses PC ne peuvent pas être réduits', 'sturdy', 1.4],
   bouclier:['les PC de vos Pokémon ici ne peuvent pas être réduits', 'shield', 2.8],
   ancre:['il ne peut être ni détruit ni déplacé', 'anchor', .5],
@@ -213,7 +204,8 @@ const WHEN = {
   D:['Détruit', 'quand il est détruit', 'destroyed', .4],
   X:['Défaussé', 'quand il est défaussé', 'discarded', .4],
   H:['En main', 'à chaque fin de tour', 'hand', 1.6],
-  Z:['Final', 'à la fin de la partie', 'final', .9],
+  Z:['Fin de partie', '', 'final', .9],
+  K:['Activation', '', null, 1], S:['Compétence', '', null, 1], U:['Début de tour', '', null, 1], G:['Début de partie', '', null, 1], N:['Passif', '', null, 1],
 };
 
 function parse(clause) {
@@ -274,7 +266,6 @@ function compile(name, spec) {
   }, 0);
   // ceux qui relancent d'autres cartes ne sont pas relancés à leur tour
   ab.copycat = list.some(q => ['rejoue', 'rejouetous', 'appel'].includes(q.verb));
-  ab.sleepProof = list.some(q => q.cond === 'dort');
   return ab;
 }
 

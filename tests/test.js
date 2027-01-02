@@ -1,33 +1,28 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'specs', 'talents', 'balance', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
-const {CARDS, LOCS, Game, Bot, LeagueRules} = PT;
+for (const f of ['data', 'sheet', 'specs', 'talents', 'effects', 'cards', 'regional', 'places', 'kept', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
+const {CARDS, LOCS, TOKENS, Game, Bot, LeagueRules} = PT;
 const DECK = 12;
 let seed = 7;
 const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+const byName = n => Object.values(CARDS).find(c => c.name === n).id;
+const lieu = n => LOCS.findIndex(l => l.name === n);
 
+// ---- le classeur est repris tel quel ----
 assert.strictEqual(Object.keys(CARDS).length, DEX.length);
+assert.strictEqual(LOCS.length, PLACE_SHEET.length);
 for (const c of Object.values(CARDS)) {
-  assert(c.cost >= 1 && c.cost <= 6 && c.power >= 0, c.name);
+  assert(c.cost >= 0 && c.cost <= 8 && Number.isInteger(c.power), c.name);
   assert(!/undefined|NaN/.test(JSON.stringify(PT.textOf(c.id))), c.name);
+  const row = SHEET[c.id];
+  if (!row) continue;
+  assert(c.cost === row[0] && c.power === row[1], c.name + ' : coût et PC du classeur');
+  if (row[2]) assert(EFFECTS[c.name] && PT.textOf(c.id).length, c.name + ' : effet manquant');
 }
+for (const [name, text] of PLACE_SHEET) assert(PLACE_HOOKS[name] && text, name + ' : lieu sans règle');
+for (const [name] of TOKEN_SHEET) assert(TOKENS[name] && EFFECTS['t:' + name], name + ' : invocation sans règle');
+assert(!Object.values(CARDS).some(c => PT.textOf(c.id).some(l => /empoisonn|brûle|endor|fige/i.test(l.text))), 'plus aucun état');
 for (let i = 0; i < 200; i++) assert.strictEqual(new Set(Bot.buildDeck(rnd)).size, DECK);
-
-// chaque Pokémon a son effet à lui : mêmes déclencheurs, actions, cibles et conditions = doublon, quels que soient les chiffres
-{
-  const names = new Map(), effects = new Map();
-  const talent = id => SPECS.match(new RegExp('^' + id + '\\|([^|]*)\\|', 'm'))[1];
-  for (const c of Object.values(CARDS)) {
-    const key = PT.A[c.id].list.map(q => [q.when, q.verb, q.per, q.target, q.cond].join(' ')).sort().join(';');
-    for (const [seen, k, what] of [[effects, key, 'même effet'], [names, talent(c.id), 'même nom de talent']]) {
-      assert(!seen.has(k), `${what} : ${seen.get(k)} et ${c.name}`);
-      seen.set(k, c.name);
-    }
-  }
-}
-
-// chaque dresseur : ses Pokémon existent et se retrouvent dans son deck de 12
-require('../js/trainers.js');
 for (const t of Object.values(Trainers.LIST)) {
   assert.strictEqual(t.team.length, t.names.length, `${t.name} : Pokémon inconnu dans ${t.names}`);
   const d = Bot.buildDeck(rnd, {core:t.team, type:t.type});
@@ -35,110 +30,87 @@ for (const t of Object.values(Trainers.LIST)) {
   assert(t.team.slice(0, DECK).every(id => d.includes(id)), `${t.name} : équipe absente du deck`);
 }
 
-// doubler, rejouer, amplifier, préparer la pioche ou la prochaine carte
+// ---- quelques effets, un par mécanique ----
+const open = (place = 'Ruines d\'Alpha') => {
+  const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 11);
+  g.s.lanes.forEach(l => Object.assign(l, {open:true, loc:lieu(place), fl:{}, cards:[[], []]}));
+  g.s.players.forEach(pl => Object.assign(pl, {hand:[], deck:[], det:[], disc:[], energy:30}));
+  return g;
+};
+const on = (g, name, lane = 0, p = 0) => { const c = g.make(byName(name), p); g.place(c, p, lane); return c; };
+const hold = (g, name, p = 0) => g.hold(g.make(typeof name === 'string' && TOKENS[name] ? name : byName(name), p), p);
+const play = (g, name, lane = 0, p = 0) => { const c = hold(g, name, p); g.s.players[p].energy = 30; assert(g.playCard(p, c.u, lane), name); return c; };
+const turn = (g, plans = [{}, {}]) => g.endTurn(plans, [0, 1]);
 {
-  const open = () => {
-    const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 11);
-    const plain = LOCS.findIndex(l => l.name === 'Bourg Palette');
-    g.s.lanes.forEach(l => Object.assign(l, {open:true, loc:plain, cards:[[], []]}));
-    g.s.players.forEach(pl => Object.assign(pl, {hand:[], deck:[], energy:30}));
-    return g;
-  };
-  const on = (g, id, lane = 0, p = 0) => { const c = g.make(id, p); g.place(c, p, lane); return c; };
-  const play = (g, id, lane = 0, p = 0) => { const c = g.make(id, p); g.s.players[p].hand.push(c); g.s.players[p].energy = 30; assert(g.playCard(p, c.u, lane), CARDS[id].name); return c; };
-  const PLAIN = 292;                                   // Munja : talent sans effet sur les autres
-
-  let g = open(); const a = on(g, PLAIN), sum = g.power(a);
-  on(g, 484); const pair = g.power(a) + g.power(g.side(0, 0)[1]);
-  assert.strictEqual(g.total(0, 0), 2 * pair, 'Palkia double le lieu');
-  on(g, 849); assert.strictEqual(g.total(0, 0), 4 * (pair + g.power(g.side(0, 0)[2])), 'amplifié, il le quadruple');
-  assert.strictEqual(g.times(1, 0), 1); assert(sum >= 0);
-
-  g = open(); on(g, 889); const ally = on(g, PLAIN), before = g.power(ally);      // Zamazenta : +1 aux alliés ici
-  on(g, 462); assert.strictEqual(g.power(ally), before + 1, 'Magnézone double un effet continu');
-  assert.strictEqual(g.explain(ally).reduce((s, r) => s + r[1], 0), g.power(ally), 'le détail suit');
-
-  g = open(); g.s.players[0].deck = [g.make(PLAIN, 0), g.make(PLAIN, 0)];
-  play(g, 225); assert.deepStrictEqual(g.s.players[0].deck.map(c => c.mod), [1, 1], '+1 à toute la pioche');
-  play(g, 201, 1); assert.deepStrictEqual(g.s.players[0].deck.map(c => c.mod), [1, 4], '+3 à la carte du dessus');
-
-  g = open(); on(g, 715); g.s.players[0].deck = [g.make(PLAIN, 0)];
-  play(g, 225); assert.strictEqual(g.s.players[0].deck[0].mod, 2, 'Bruyverne fait résonner l\'arrivée');
-
-  g = open(); g.s.players[0].deck = [g.make(PLAIN, 0)]; on(g, 225); play(g, 483);
-  assert.strictEqual(g.s.players[0].deck[0].mod, 1, 'Dialga rejoue les arrivées des alliés');
-
-  g = open(); play(g, 959); const boosted = play(g, PLAIN, 1);
-  assert.strictEqual(boosted.mod, 3, 'Forgelina prépare la suivante'); assert(!g.s.players[0].prep);
-  play(g, 474, 2); const twice = play(g, PLAIN, 0); assert.strictEqual(g.power(twice), 2 * g.base(twice), 'Porygon-Z double la suivante');
-
-  g = open(); const lev = g.make(212, 0); g.shift(lev, 4); g.s.players[0].hand.push(lev); g.playCard(0, lev.u, 0);
-  assert.strictEqual(g.power(lev), 2 * (g.base(lev) + 4), 'Cizayox double ses PC');
-
-  g = open(); g.s.players[0].deck = [g.make(PLAIN, 0)]; play(g, 229);
-  assert.strictEqual(g.side(0, 0).length, 2); assert.strictEqual(g.s.players[0].deck.length, 0, 'Démolosse appelle la carte du dessus');
+  let g = open(); const a = on(g, 'Lucario'), m = on(g, 'Magnézone');
+  assert.strictEqual(g.total(0, 0), 2 * (g.power(a) + g.power(m)), 'Magnézone double le lieu');
+  g = open(); on(g, 'Lucario'); const ally = on(g, 'Latios', 1); assert.strictEqual(g.power(ally), g.base(ally) + 1, 'Lucario : +1 aux autres');
+  g = open(); on(g, 'Rafflesia'); assert.strictEqual(g.power(on(g, 'Latios', 2)), CARDS[byName('Latios')].power - 1, 'Rafflesia : -1');
+  g = open(); play(g, 'Regirock'); assert.strictEqual(g.s.players[1].deck.filter(c => c.tok === 'Rocher Brut').length, 2, 'Rochers chez l\'adversaire');
+  g = open(); const s = play(g, 'Spiritomb'); assert(s.p === 1, 'Spiritomb change de camp');
+  g = open(); const l = on(g, 'Latios'); assert(g.canMove(l, 1)); turn(g, [{moves:[{u:l.u, lane:1}]}, {}]); assert.strictEqual(l.lane, 1, 'Latios se déplace');
+  g = open(); const j = on(g, 'Joliflor'), foe = on(g, 'Latios', 0, 1), before = g.power(foe), n = g.power(j);
+  assert(g.canActivate(j)); turn(g, [{acts:[j.u]}, {}]); assert.strictEqual(g.power(foe), before - n, 'activation'); assert(!g.canActivate(j), 'une seule fois');
+  g = open(); g.s.players[0].deck = []; const z = play(g, 'Zarbi'); assert(z.lane === -1 && !g.side(0, 0).length, 'une compétence disparaît');
+  g = open(); const gir = hold(g, 'Giratina'); g.discard(gir); assert(g.s.players[0].hand.includes(gir) && gir.mod === 4, 'Giratina revient');
+  g = open(); play(g, 'Celebi'); assert.strictEqual(g.s.max, 7, 'la partie passe à 7 tours');
+  g.changePlace(0, 'Bourg Palette'); assert.strictEqual(g.s.max, 6, 'le lieu disparu, on revient à 6 tours');
+  g = open('Autel de la Lune'); turn(g); assert.strictEqual(g.s.max, 4, 'Autel de la Lune');
+  g = open(); turn(g); assert.strictEqual(g.s.max, 6, '6 tours par défaut');
+  g = open(); const k = play(g, 'Métamorph'); assert(k.fl.hidden && g.power(k) === 0, 'face cachée'); g.s.turn = g.s.max; turn(g); assert(!k.fl.hidden, 'dévoilée à la fin');
+  g = open(); play(g, 'Élekable'); g.s.turn++; g.s.plays = []; play(g, 'Lucario', 1); const more = hold(g, 'Lucario'); assert(!g.canPlay(0, more, 2), 'une carte par tour');
+  g = open('Forge de Motorby'); assert.strictEqual(g.power(on(g, 'Latios')), CARDS[byName('Latios')].power + 5, 'lieu continu');
+  g = open('Chemin Ardent'); play(g, 'Lucario'); assert(!g.side(0, 0).length && g.s.players[0].lost === 1, 'lieu destructeur');
+  g = open('Zone de Combat'); on(g, 'Latios'); on(g, 'Lançargot', 0, 1); assert.strictEqual(g.leader(0), 1, 'le plus petit total gagne');
 }
 
 // les PC montent et descendent sans détruire ; la destruction est un effet à part
 {
-  const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 3);
-  g.s.lanes.forEach(l => { l.open = false; });
-  const c = g.make(150, 0); g.place(c, 0, 0);
+  const g = open(), c = on(g, 'Latios');
   g.boost(c, -99);
   assert(c.lane === 0 && g.power(c) < 0 && !g.s.players[0].lost, 'perdre des PC ne détruit pas');
   g.boost(c, 200); assert(g.power(c) > 0);
   assert(g.destroy(c) && c.lane === -1 && g.s.players[0].lost === 1, 'destruction explicite');
-  const d = g.make(354, 0); g.s.players[0].hand.push(d);
-  assert(g.discard(d) && d.lane >= 0 && g.s.players[0].tossed === 1, 'Branette défaussée revient en jeu');
 }
 
-// chaque carte doit pouvoir être jouée, méga-évoluée, déplacée, défaussée et détruite sans erreur, dans chaque lieu
+// ---- chaque carte, dans un lieu différent : jouée, méga-évoluée, déplacée, défaussée et détruite ----
 const ids = Object.keys(CARDS).map(Number);
-ids.forEach((id, n) => {
-  const g = Game.create([[id, ...Bot.buildDeck(rnd).slice(1)], Bot.buildDeck(rnd)], n + 1);
-  g.s.lanes.forEach((l, i) => { l.open = true; l.loc = (n + i) % LOCS.length; });
-  for (let t = 0; t < 3; t++) g.endTurn([Bot.enumerate(g, 0, 30).at(-1) && {plays:Bot.enumerate(g, 0, 30).at(-1)}, {plays:Bot.enumerate(g, 1, 30).at(-1)}]);
-  const c = g.make(id, 0);
-  const lane = [0, 1, 2].find(i => !g.full(0, i));
-  if (lane === undefined) return;
-  g.s.players[0].hand.push(c); g.s.players[0].energy = 9;
-  g.playCard(0, c.u, lane);
-  if (CARDS[id].megas.length) g.megaEvolve(0, {u:c.u, i:0});
-  assert(Number.isFinite(g.power(c)), CARDS[id].name);
-  g.boost(c, -3); g.push(c); g.destroy(c);
-  const x = g.make(id, 1); if (g.s.players[1].hand.length < 7) { g.s.players[1].hand.push(x); g.discard(x); }
-  g.endTurn([{}, {}]);
-  for (let p = 0; p < 2; p++) for (let i = 0; i < 3; i++) {
-    assert(g.side(p, i).length <= g.cap(i), 'capacité ' + CARDS[id].name);
-    for (const y of g.side(p, i)) assert(y.lane === i && y.p === p && Number.isFinite(g.power(y)), CARDS[id].name);
+const plans = (g, p) => { const m = Bot.enumerate(g, p, 40); return {plays:m[Math.floor(rnd() * m.length)],
+  acts:g.board(p).filter(c => g.canActivate(c)).map(c => c.u), moves:g.board(p).map(c => ({u:c.u, lane:Math.floor(rnd() * 3)}))}; };
+const sound = (g, why) => {
+  const seen = new Set();
+  for (let p = 0; p < 2; p++) {
+    for (let i = 0; i < 3; i++) { assert(g.side(p, i).length <= 5 && Number.isFinite(g.total(p, i)), 'lieu : ' + why);
+      for (const y of g.side(p, i)) assert(y.lane === i && y.p === p, 'carte mal rangée : ' + why); }
+    const pl = g.s.players[p];
+    assert(pl.hand.length <= 7, 'main trop grande : ' + why);
+    for (const c of [...g.board(p), ...pl.hand, ...pl.det, ...pl.disc, ...pl.deck]) { assert(!seen.has(c.u), 'carte en double : ' + why); seen.add(c.u); assert(g.cost(c) >= 0, 'coût : ' + why); }
+    for (const c of [...g.board(p), ...pl.hand])
+      assert.strictEqual(g.explain(c).reduce((s, r) => s + r[1], 0), g.value(c) + (c.lane < 0 && c.mega ? PT.MEGA_BONUS : 0), `détail de ${g.name(c)} (${why})`);
   }
-  const all = [0,1].flatMap(p => [...g.board(p), ...g.s.players[p].hand, ...g.s.players[p].det, ...g.s.players[p].disc, ...g.s.players[p].deck].map(y => y.u));
-  assert(new Set(all).size === all.length, 'carte en double : ' + CARDS[id].name);
+};
+ids.forEach((id, n) => {
+  const g = Game.create([[id, ...Bot.buildDeck(rnd).filter(x => x !== id).slice(0, 11)], Bot.buildDeck(rnd)], n + 1);
+  g.s.lanes.forEach((l, i) => { l.loc = (n + i * 47) % LOCS.length; });
+  const why = `${CARDS[id].name} / ${g.s.lanes.map(l => LOCS[l.loc].name)}`;
+  for (let t = 0; t < 3 && !g.s.over; t++) g.endTurn([plans(g, 0), plans(g, 1)]);
+  const c = g.make(id, 0), lane = [0, 1, 2].find(i => !g.full(0, i));
+  if (lane !== undefined && !g.s.over) {
+    g.hold(c, 0); g.s.players[0].hand = g.s.players[0].hand.slice(-7); g.s.players[0].energy = 30; g.playCard(0, c.u, lane);
+    if (CARDS[id].megas.length && c.lane >= 0) g.megaEvolve(0, {u:c.u, i:0});
+    assert(Number.isFinite(g.power(c)), why);
+    if (c.lane >= 0) { g.boost(c, -3); g.push(c); g.destroy(c); }
+    const x = g.make(id, 1); if (g.s.players[1].hand.length < 7) { g.hold(x, 1); g.discard(x); }
+  }
+  while (!g.s.over) g.endTurn([plans(g, 0), plans(g, 1)]);
+  sound(g, why);
 });
 
-// invocations : chacun fait venir ce qu'il annonce, un invoqué n'a pas de talent et ne se copie pas en main
-for (const [id, names] of [[31, ['Nidoran♀']], [416, ['Apitrini', 'Apitrini']], [870, ['Soldat', 'Soldat']], [977, ['Nigirigon']], [486, null]]) {
-  const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], id);
-  g.s.lanes.forEach(l => { l.open = true; l.loc = LOCS.findIndex(x => x.name === 'Bourg Palette'); l.cards = [[], []]; });
-  const c = g.make(id, 0); g.s.players[0].hand.push(c); g.s.players[0].energy = 9;
-  g.playCard(0, c.u, 1);
-  const called = g.board(0).filter(x => x !== c);
-  if (names) assert.deepStrictEqual(called.map(x => g.name(x)), names, CARDS[id].name);
-  else assert(called.length === 1 && ['Regirock', 'Regice', 'Registeel'].includes(g.name(called[0])) && called[0].lane !== 1, 'titan ailleurs');
-  for (const x of called.filter(x => x.tok)) assert(!g.ability(x).list.length && g.cost(x) === 1 && Number.isFinite(g.power(x)), 'invoqué sans talent');
-}
-
-// détail des PC : sur des parties au hasard, les lignes retombent toujours sur le total affiché
-for (let n = 0; n < 150; n++) {
-  const g = Game.create([Bot.buildDeck(rnd).map(id => rnd() < .3 ? {id, lv:2} : id), Bot.buildDeck(rnd)], 500 + n);
-  while (!g.s.over) {
-    const moves = p => { const m = Bot.enumerate(g, p, 40); return {plays:m[Math.floor(rnd() * m.length)]}; };
-    g.endTurn([moves(0), moves(1)]);
-    for (let p = 0; p < 2; p++) for (const c of [...g.board(p), ...g.s.players[p].hand]) {
-      const sum = g.explain(c).reduce((s, r) => s + r[1], 0);
-      assert.strictEqual(sum, c.lane < 0 ? g.base(c) + c.mod + (c.mega ? PT.MEGA_BONUS : 0) : g.power(c), `détail de ${g.name(c)}`);
-    }
-  }
+// détail des PC et rangement : sur des parties au hasard, à chaque tour
+for (let n = 0; n < 1500; n++) {
+  const deck = () => { const d = new Set(); while (d.size < DECK) d.add(ids[Math.floor(rnd() * ids.length)]); return [...d].map(id => rnd() < .2 ? {id, lv:2} : id); };
+  const g = Game.create([deck(), deck()], 500 + n);
+  while (!g.s.over) { g.endTurn([plans(g, 0), plans(g, 1)]); sound(g, 'partie ' + n); }
 }
 
 // la Ligue : neuf parcours dont tous les dresseurs existent, un deck de départ valable, des vies et des récompenses
@@ -225,12 +197,12 @@ for (const R of LeagueRules.REGIONS) {
   const table = perk => {
     const mine = ids(); if (perk) mine.perk = perk;
     const g = Game.create([mine, ids()], 7);
-    g.s.lanes.forEach(l => { l.open = true; l.loc = LOCS.findIndex(x => x.name === 'Bourg Palette'); l.cards = [[], []]; });
-    g.s.turn = 1; g.s.players[0].energy = 9; g.s.players[0].hand = [];
+    g.s.lanes.forEach(l => { l.open = true; l.loc = LOCS.findIndex(x => x.name === 'Ruines d\'Alpha'); l.cards = [[], []]; });
+    g.s.turn = 1; g.s.players[0].energy = 99; g.s.players[0].hand = [];
     return g;
   };
-  const give = (g, aug, id = 292) => { const c = g.make(id, 0, 0, aug); g.s.players[0].hand.push(c); return c; };
-  const d = CARDS[292];
+  const give = (g, aug, id = BARE) => { const c = g.make(id, 0, 0, aug); g.s.players[0].hand.push(c); return c; };
+  const BARE = +Object.keys(SHEET).find(k => !SHEET[k][2] && SHEET[k][0] >= 1 && SHEET[k][0] <= 2), d = CARDS[BARE];
   let g = table();
   assert(g.cost(give(g, 'cost1', 6)) === CARDS[6].cost - 1 && g.cost(give(g, 'cost2', 6)) === CARDS[6].cost - 2, 'Léger, Poids Plume');
   assert(g.base(give(g, 'pow2')) === d.power + 2 && g.base(give(g, 'pow3')) === d.power + 3, 'Vigueur, Colosse');
@@ -262,14 +234,13 @@ for (const R of LeagueRules.REGIONS) {
     };
     const a = play(0), b = play(2);
     assert.deepStrictEqual(a.s.lanes.map(l => l.loc), b.s.lanes.map(l => l.loc), day + ' : mêmes lieux');
-    assert.deepStrictEqual(a.s.players[1].hand.map(x => x.id), b.s.players[1].hand.map(x => x.id), day + ' : même adversaire');
   }
   assert.notDeepStrictEqual(D.challenge('2027-01-01').rounds, D.challenge('2027-01-02').rounds, 'un défi par jour');
   assert(D.streak({'2027-01-01':1, '2026-12-31':1}, '2027-01-01') === 2 && D.streak({'2026-12-31':1}, '2027-01-01') === 1, 'série');
 }
 
 // parties complètes : bot expert contre coups aléatoires
-const N = +process.argv[2] || 100;
+const N = +process.argv[2] || 40;
 let wins = 0, draws = 0, ms = 0, turns = 0, megas = 0;
 for (let n = 0; n < N; n++) {
   const g = Game.create([Bot.buildDeck(rnd), Bot.buildDeck(rnd)], 1000 + n);

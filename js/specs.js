@@ -3,7 +3,7 @@ globalThis.SPECS = `
 3|Parfum Capiteux|A attire;A poison f;F +1 moi
 6|Brasier|A brule F;T +4 moi ?perd
 9|Torrent|A souffle F;T +3 moi ?perd
-12|Poudre Dodo|A dort f
+12|Poudre Dodo|A -2 f ?nombre
 15|Essaim|T +2*type moi
 18|Piqué en Rase-Flots|A souffle f;T +2*dep moi
 20|Cran|R +4
@@ -26,10 +26,10 @@ globalThis.SPECS = `
 62|Poing Aquatique|A -2 F;A +3 moi ?fort
 65|Cerveau en Expansion|H +1;A pioche1
 68|Quatre Bras|A -1 *f;A gonfle
-71|Digestion|A mange;A poison F
+71|Digestion|A mange;A -1 *f
 73|Filet Venimeux|A attire;A poison *f
 76|Destruction|A -2 *f;A boom
-78|Corps Ardent|A brule F;A fuit;M +3
+78|Corps Ardent|A -2 F;A fuit;M +3
 80|Régé-Force|T ancre;F +1 moi ?tard;R soin moi
 85|Trois Têtes|A +2 t3
 87|Corps Gel|A soin *a;A +1 *a
@@ -40,7 +40,7 @@ globalThis.SPECS = `
 99|Pince-Masse|A +4 moi ?fort
 101|Boom Final|A -2 *f;A boom;D energie2
 103|Récolte|F rabais1
-105|Armurbaston|T immu;T +3 moi ?seul
+105|Armurbaston|T solide;T +3 moi ?seul
 106|Pied Voltige|A +4 moi ?nombre
 107|Poing de Fer|A -3 f
 110|Gaz Inhibiteur|A reset *f;A poison *f ?nombre
@@ -126,7 +126,7 @@ globalThis.SPECS = `
 279|Bec-Abri|A +2 main
 282|Prescience|T protege;Z +3 *a
 284|Ocelles Menaçants|A -1 *f;A souffle f
-286|Poing Spore|A dort F;A -2 f
+286|Poing Spore|A -2 F;A souffle F
 289|Absentéisme|T -4 moi ?pair
 291|Hyper Vitesse|F fuit;M +1
 292|Garde Mystik|T solide;T immu
@@ -145,7 +145,7 @@ globalThis.SPECS = `
 317|Glouton|A defausse1;A +4 moi
 319|Peau Dure|A -2 F;X -2 Rp
 321|Masse Colossale|T +4 moi ?seul;A -1 *f
-323|Solide Roc|T solide;A brule F
+323|Solide Roc|T solide;A -2 F
 324|Écran de Fumée|A reset *f;T +1 *a:Feu
 326|Perle Psychique|A energie1;X energie2
 327|Danse Titubante|A souffle Rp
@@ -196,7 +196,7 @@ globalThis.SPECS = `
 407|Bouquet Toxique|A poison *f;F -1 S
 409|Charge Crânienne|A -5 F;A fuit
 411|Bouclier Vivant|T bouclier
-413|Cape de Feuilles|T immu;H +1
+413|Cape de Feuilles|T +2 moi ?vide;H +1
 414|Nectar Nocturne|A +2 ail
 416|Ordre Royal|A invoque apitrini;T +1 A:Ins
 417|Ramassage|A pioche1;A energie1
@@ -218,12 +218,12 @@ globalThis.SPECS = `
 450|Tempête de Sable|F -1 *f
 452|Dard Sournois|A poison F;A -2 f;F -1 S
 454|Toxitouche|A poison F;T +2*stat moi
-455|Piège Parfumé|A attire;A poison f
+455|Piège Parfumé|A attire;A -2 f ?duo
 457|Ailes de Lumière|A attire;A pioche1
 460|Alerte Neige|A -2 *f ?tard;F fige F
 461|Pickpocket|A vole3 F
 462|Champ Magnétique|T ampli;A attire
-463|Langue Gluante|A fige F;A attire
+463|Langue Gluante|A vole1 F;A attire
 464|Perce-Roc|T solide;A -3 Fp
 465|Lianes Emmêlées|E fige n;F +1 moi
 466|Motorisé|A energie1;T +3 moi ?Ele
@@ -262,7 +262,7 @@ globalThis.SPECS = `
 508|Grand Cœur|T garde;P +1 n
 510|Chapardeur|A vole1 F;X renait2
 512|Singe Feuillu|A pioche1;T +3 moi ?Feu
-514|Singe Ardent|A brule f;T +3 moi ?Eau
+514|Singe Ardent|A -2 f;T +3 moi ?Eau
 516|Singe Aquatique|A +2 a;T +3 moi ?Pla
 518|Fumée des Songes|A dort *f ?nombre;A pioche1
 521|Cœur de Coq|T solide;T +3 moi ?gagne
@@ -281,11 +281,11 @@ globalThis.SPECS = `
 549|Danse Fleurs|T +4 moi ?seul
 553|Mâchoire du Désert|A -3 F;A detruit z
 555|Ventre Ardent|A brule F;A brule f
-556|Maracas|A +1 A:Pla;A dort f
+556|Maracas|A +1 A:Pla;A -1 f
 558|Maison de Pierre|T solide;A +2 moi ?vide
 560|Mue|A vole1 F;R soin moi
 561|Fresque Ancienne|T garde;A rabais1
-563|Momie|A reset F;R dort *f
+563|Momie|A reset F;R -2 *f
 565|Carapace Primitive|T solide;H +1
 567|Défaitiste|T -4 moi ?perd
 569|Décharge à Ciel Ouvert|A poison *f;X renait2
@@ -309,16 +309,16 @@ globalThis.SPECS = `
 609|Flamme des Âmes|A brule *f;T +1*aff moi
 612|Crocs Tranchants|A -4 F ?fort;A -1 f
 614|Chasse-Neige|T +1*aff moi;A -3 f
-615|Cristal de Neige|A fige Fp;T immu
+615|Cristal de Neige|A -1 Fp;T +2 moi ?vide
 617|Ninja Visqueux|A fuit;M -3 F
-618|Piège Vaseux|E fige n;A -1 *f
+618|Piège Vaseux|E -2 n ?impair;A -1 *f
 620|Arts Martiaux|A -3 F ?fort;T immu
 621|Peau Rugueuse|R -2 *f;H +1
 623|Poing Ancien|T +4 moi ?fort;T ancre
 626|Charge Frontale|T solide;A -2 F;A souffle F
 628|Cœur Vaillant|R +4;T +2 moi ?perd
 630|Charognarde|T +2*det moi;A -2 z
-631|Langue de Feu|A defausse1;A brule *f
+631|Langue de Feu|A defausse1;A -2 *f;A -1 F
 632|Colonie de Fer|F +1 *a:Ins;T +3 moi ?duo
 635|Trois Gueules|A jette;A -3 *f
 637|Danse Solaire|H +1;A +2 cont
@@ -327,7 +327,7 @@ globalThis.SPECS = `
 640|Feuille de Justice|A soin A;A +1 A:Com
 641|Vent Violent|A souffle Rp;F fuit;M +3
 642|Orage Errant|F fuit;M -2 *f;A energie1
-643|Flamme de Vérité|A brule *f;T +5 moi ?gagne
+643|Flamme de Vérité|A -2 *f;T +5 moi ?gagne
 644|Foudre des Idéaux|A -2 *f;T +6 moi ?perd
 645|Terre Fertile|F +2 *a;A +1 A:Sol
 646|Glaciation|A fige Fp;A -3 F
@@ -339,7 +339,7 @@ globalThis.SPECS = `
 658|Protéen|A copie F;A fuit
 660|Bajoues|A pioche1;F +1 moi
 663|Ailes Bourrasque|A brule f;A fuit;M +2
-666|Ami de Tous|T garde;A +2 ail
+666|Ami de Tous|T +1 *a;A +2 ail
 668|Crinière Royale|T +1 *a;A brule F
 671|Symbiose Florale|A soin A;A +2 M
 673|Toison Herbue|T solide;F +1 moi
@@ -348,14 +348,14 @@ globalThis.SPECS = `
 678|Œil Intérieur|A dupe
 681|Lame Royale|T ancre;R fige F
 683|Aroma-Voile|T garde;A +2 a
-685|Gluco-Voile|T garde;F +1 a
+685|Gluco-Voile|T bouclier;F +1 a
 687|Renversement|A reset *f;A -2 F
 689|Six Têtes|A -1 *f;T +1*al moi
 691|Venin Draconique|A poison *f;T +2*stat moi
 693|Méga Blaster|A -2 Rp;A +2 moi ?vide
 695|Panneaux Solaires|H +1;A energie1
 697|Mâchoire Royale|A -5 F ?tot;A -2 F
-699|Aurore Gelée|A -2 *f ?nombre;T immu
+699|Aurore Gelée|A -2 *f ?nombre;F +1 moi
 700|Voix Enjôleuse|A vole2 F;A soin *a
 701|Saut Aérien|A fuit;M -3 F;M +2
 702|Antennes|A energie1;A +1 ail
@@ -374,7 +374,7 @@ globalThis.SPECS = `
 721|Jet de Vapeur|A brule *f;A souffle f
 724|Flèches Liantes|A fige *f;Z -3 F
 727|Prise de Catch|A -4 F;A brule f
-730|Aria de Sirène|A soin A;A dort F
+730|Aria de Sirène|A soin A;A -1 F
 733|Bec Brûlant|A brule F;A -1 F
 735|Filature|E -1 n;E +1 moi
 738|Accumulateur|A energie1;T +3 moi ?Ins
@@ -382,13 +382,13 @@ globalThis.SPECS = `
 741|Danseuse|A rejoue;A fuit
 743|Boulettes de Pollen|A +2 a;A -2 F
 745|Lune de Sang|A -3 F ?tard;A +2 moi ?impair
-746|Banc|T garde
+746|Banc|T +2 *a:Eau;A +1 a
 748|Cruauté|A poison F;A -2 S
 750|Sabots Lourds|T solide;T ancre;A -1 *f
 752|Aquabulle|T garde;T +2 moi ?Eau
 754|Lame Solaire|F +1 *a:Pla;A +2 moi ?fort
-756|Lumière Trompeuse|A attire;A dort f
-758|Corrosion|A poison *f;A brule f
+756|Lumière Trompeuse|A attire;A -2 f ?trois
+758|Corrosion|A -2 *f ?fort;A -1 f
 760|Étreinte|A attire;T solide
 763|Prestance Royale|T barrage
 764|Couronne Parfumée|A soin a;P +2 n
@@ -400,11 +400,11 @@ globalThis.SPECS = `
 772|Sujet d'Expérience|T immu;A copie f
 773|Système Alpha|T +2*al moi;T immu
 774|Carapace Météore|T solide
-775|Hypersommeil|A dort moi;F +2 moi ?dort;T immu
-776|Carapiège|A brule F;R -3 *f
+775|Hypersommeil|F +2 moi ?pair;R +3
+776|Carapiège|A -2 F ?tot;R -3 *f
 777|Pics Électriques|R -2 F;A energie1
 778|Fantômasque|T immu;A -3 f
-779|Mâchoire Vorace|A -2 F;A -3 S
+779|Mâchoire Vorace|A -2 F;A -3 z
 780|Sagesse Ancienne|A +1 M;A -1 *f
 781|Ancre Maudite|T +2*det moi;A -2 F;A fige F
 784|Écailles Sonores|A -2 *f;A +1 A:Dra
@@ -443,9 +443,9 @@ globalThis.SPECS = `
 832|Toison Protectrice|T solide;P soin n
 834|Croc Fatal|A -4 F ?tard;A -1 F
 836|Morsure Électrique|A -2 F;A energie1 ?tot
-839|Turbine à Charbon|H +1;A brule f
+839|Turbine à Charbon|H +1;A -2 f ?mene
 841|Vol de Pomme|A -3 F;A +2 moi ?Pla
-842|Sirop Sucré|A fige F;F +1 moi
+842|Sirop Sucré|A -1 F;F +1 moi;A +1 a
 844|Crachat de Sable|R -2 *f;A -1 *f
 845|Dégobage|R -3 F;A pioche1
 847|Perce-Flots|A fuit;M -3 f
@@ -454,7 +454,7 @@ globalThis.SPECS = `
 853|Maître Étrangleur|A fige F;A +3 moi ?fort
 855|Théière Fêlée|R -2 *f;X -2 Fp
 858|Coiffe Magique|T garde;A dort F
-861|Poil Sournois|A vole2 F;A dort f
+861|Poil Sournois|A vole2 F;A -1 f ?impair
 862|Barrage|T barrage;A -1 F
 863|Conquérante|A -3 f;A +1 *a:Aci
 864|Sort Funeste|R fige *f;D -2 *f
@@ -464,7 +464,7 @@ globalThis.SPECS = `
 869|Nappage|A +1 pe;A +1 M
 870|Phalange|A invoque soldats;T +2*al moi
 871|Oursin Électrique|R energie2;T +1 *a:Ele
-873|Écailles de Givre|A soin *a;A fige f
+873|Écailles de Givre|A soin *a;A -2 f ?tard
 874|Menhirs|O?trois +3 *a;T solide
 875|Tête de Glace|A fige *f ?tot
 876|Service Attentionné|A pioche1;A +2 main
@@ -480,18 +480,18 @@ globalThis.SPECS = `
 890|Infinimax|A poison *f;A -2 *f;T +2*stat moi
 891|Poing Assidu|H +1;A +1 a
 892|Poing Invisible|A reset F;A -6 F
-893|Lien de la Jungle|T garde;A +2 *a
+893|Lien de la Jungle|F +1 a;A +2 *a
 894|Transistor|A energie2;A fuit
 895|Gueule du Dragon|H +1;A -3 F
 896|Charge Blanche|A -4 F;A +3 moi ?neg
 897|Charge Sombre|A -3 Fp;A detruit z
 898|Roi des Récoltes|F +1 a;A +2 ail
-899|Orbes Envoûtantes|A dort F;A rabais1
+899|Orbes Envoûtantes|A -2 F ?duo;A rabais1
 900|Haches de Pierre|A -3 F;E -1 n
 901|Lune Vermeille|T solide;T +3 moi ?tard
 902|Nuée d'Âmes|T +2*det moi;A +1 A:Eau
-903|Griffes Funestes|A poison *f ?nombre;A -2 f
-904|Mille Piques|A poison *f;R -2 F
+903|Griffes Funestes|A -3 *f ?vide;A -2 f
+904|Mille Piques|A -1 *f;R -2 F
 905|Amour Vache|A soin A;A -2 *f
 908|Tour de Magie|A essaime;A -2 F
 911|Chant Flamboyant|A brule F;A reset *f
@@ -501,7 +501,7 @@ globalThis.SPECS = `
 920|Saut Vengeur|A -3 F ?perd;A +3 moi ?perd
 923|Double Vie|A -3 F;D renait2
 925|Petite Famille|T +2*al moi;A +1 *a
-927|Bien Cuit|T immu;A +1 ail
+927|Bien Cuit|A +1 ail;F +1 ail
 930|Semis d'Huile|R +2 *a;F +1 moi
 931|Intimidation Criarde|A -1 *f;A +2 moi ?nombre
 934|Sel Purificateur|T garde;F soin *a
@@ -510,11 +510,11 @@ globalThis.SPECS = `
 939|Grecharge|A energie1;R energie1
 941|Turbine Éolienne|A souffle f;A energie1
 943|Chien de Garde|T protege;E -1 n
-945|Graffiti Toxique|A poison *f;A rabais1
+945|Graffiti Toxique|A -1 *f;A rabais1 ?tard
 947|Vent Errant|A fuit;M +3
-949|Réseau Fongique|F +1 *a;A fige F
+949|Réseau Fongique|F +1 *a;A vole1 F
 950|Carapace Grincheuse|A -1 moi;T +4 moi ?degat
-952|Deux Têtes Piquantes|F brule f;A -1 F
+952|Deux Têtes Piquantes|F -1 f;A -1 F
 954|Boule de Vie|A ranime;A +1 *a
 956|Opportuniste|A copie f;A pioche1
 959|Marteau de Forge|A forge3
@@ -523,8 +523,8 @@ globalThis.SPECS = `
 964|Supermutation|T +1 *a:Eau
 966|Bolide Toxique|A fuit;M poison *f
 967|Lézard Moteur|A rallie;A rallie;A +1 *a
-968|Absorbe-Terre|T immu;F +1 moi;A -1 f
-970|Dépôt Toxique|A poison F;R poison *f
+968|Absorbe-Terre|T solide;F +1 moi;A -1 f
+970|Dépôt Toxique|A -2 F;R -3 *f
 972|Esprit Fidèle|T +3*det moi
 973|Danse de Collab|A rejoue;A +2 moi ?duo
 975|Avalanche|A -2 *f ?fort;T +3 moi ?fort
@@ -532,18 +532,18 @@ globalThis.SPECS = `
 977|Sieste du Patron|A invoque nigirigon;A dort moi;F +2 moi ?dort
 978|Commandant|T +5 moi ?Eau;A pioche1
 979|Poing de Rage|T +2*det moi;R +3
-980|Boue Protectrice|T immu;A poison F
+980|Boue Protectrice|T solide;A -1 *f ?pair
 981|Double Cerveau|T barrage;T +2*eng moi
 982|Hyper Repli|R fuit;M +4
 983|Général Suprême|T +2*det moi;A -4 f
 984|Défense Antique|A -2 *f;A +2 moi ?tot
-985|Cri Primitif|A dort *f;A -1 F
+985|Cri Primitif|A -2 *f ?perd;A -1 F
 986|Spores Antiques|A dort F;A poison *f
 987|Crinière Spectrale|A vole3 F;A reset *f
 988|Ailes Primitives|A brule *f;T +2 moi ?perd
 989|Choc Ancestral|A -2 *f;A energie1
 990|Roue Quantique|A -3 F;F +1 moi
-991|Hotte Quantique|A fige *f;A +2 main
+991|Hotte Quantique|A -2 Fp ?tot;A +2 main
 992|Paume Quantique|A -3 F;A forge2
 993|Têtes Quantiques|A defausse1;A -3 *f
 994|Nuée Quantique|A brule F;A poison *f

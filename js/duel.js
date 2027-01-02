@@ -16,19 +16,21 @@ const copy = o => JSON.parse(JSON.stringify(o));
 
 // deux pages qui n'ont pas le même moteur ou les mêmes cartes ne peuvent pas jouer ensemble
 let version;
-const rules = () => version ||= hash('duel 1' + Game.toString() + JSON.stringify(Object.values(CARDS).map(c => [c.id, c.cost, c.power, c.megas])) +
+const rules = () => version ||= hash('duel 2' + Game.toString() + JSON.stringify(Object.values(CARDS).map(c => [c.id, c.cost, c.power, c.megas])) +
   LOCS.map(l => l.name + l.text).join() + Object.keys(CARDS).map(id => PT.textOf(+id).map(l => l.text).join()).join());
 
 // ---------- tout ce qui vient du réseau est vérifié ----------
 const int = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 const cleanName = s => String(s ?? '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 14) || 'Dresseur';
-const cleanPlayer = o => ({name:cleanName(o?.name), partner:int(o?.partner, 1, 1100) ? o.partner : 25});
-const cleanDeck = d => Array.isArray(d) && d.length === 12 && new Set(d).size === 12 && d.every(id => int(id, 1, 1100) && Object.hasOwn(CARDS, id)) ? d.slice() : null;
+const cleanPlayer = o => ({name:cleanName(o?.name), partner:int(o?.partner, 1, 20000) && Object.hasOwn(CARDS, o.partner) ? o.partner : 25});
+const cleanDeck = d => Array.isArray(d) && d.length === 12 && new Set(d).size === 12 && d.every(id => int(id, 1, 20000) && Object.hasOwn(CARDS, id)) ? d.slice() : null;
 const cleanPlan = p => ({
   plays:(Array.isArray(p?.plays) ? p.plays : []).slice(0, 12).filter(m => int(m?.u, 1, 1e6) && int(m.lane, 0, 2)).map(m => ({u:m.u, lane:m.lane})),
   mega:int(p?.mega?.u, 1, 1e6) && int(p.mega.i, 0, 3) ? {u:p.mega.u, i:p.mega.i} : null,
+  moves:(Array.isArray(p?.moves) ? p.moves : []).slice(0, 12).filter(m => int(m?.u, 1, 1e6) && int(m.lane, 0, 2)).map(m => ({u:m.u, lane:m.lane})),
+  acts:(Array.isArray(p?.acts) ? p.acts : []).slice(0, 12).filter(u => int(u, 1, 1e6)),
 });
-const cleanHistory = h => (Array.isArray(h) ? h : []).slice(0, PT.TURNS).map(t => [cleanPlan(t?.[0]), cleanPlan(t?.[1])]);
+const cleanHistory = h => (Array.isArray(h) ? h : []).slice(0, PT.TURNS + 2).map(t => [cleanPlan(t?.[0]), cleanPlan(t?.[1])]);
 
 // ---------- la partie vue par l'invité : les deux camps échangés ----------
 function mirror(state) {

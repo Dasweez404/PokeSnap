@@ -58,7 +58,7 @@ PT.Menu = ui => {
       <section class="hero"><div class="fan">${fan.map((id, i) => cardHTML(id, {attr:`data-peek="${id}"`, style:`--k:${i - 1}`})).join('')}</div></section>
       </div><div class="home-b">
       <div class="fights">
-        ${on ? `<button class="playbtn resume" data-go="resume"><b>REPRENDRE</b><small>Tour ${sv.state.turn}/${PT.TURNS} contre ${Trainers.get(sv.foe).name}</small></button>
+        ${on ? `<button class="playbtn resume" data-go="resume"><b>REPRENDRE</b><small>Tour ${sv.state.turn}/${sv.state.max || PT.TURNS} contre ${Trainers.get(sv.foe).name}</small></button>
           <p class="under"><button class="link" data-go="play">Nouvelle</button><button class="link" data-go="askabandon">Abandonner</button></p>`
         : `<button class="playbtn" data-go="play"><b>COMBATTRE</b><small>${pick === 'random' ? 'dresseur au hasard' : 'contre ' + Trainers.get(pick).name}</small></button><p class="under"></p>`}
         ${live ? `<button class="playbtn online" data-go="duelresume"><b>DUEL</b><small>Reprendre, tour ${live.turn}/${PT.TURNS} contre ${esc(live.name)}</small></button>
@@ -119,22 +119,17 @@ PT.Menu = ui => {
     ${kw('A', 'au moment où la carte est révélée.')}
     ${kw('T', 'tant que la carte est en jeu.')}
     ${kw('F', 'à la fin de chaque tour.')}
+    ${kw('U', 'au début de chaque tour.')}
+    ${kw('K', 'une fois, quand vous le décidez : touchez la carte posée puis « Activer ». L\'effet part à la fin du tour.')}
+    ${kw('S', 'la carte agit puis disparaît.')}
     ${kw('O', 'une seule fois, dès que sa condition est remplie.')}
-    ${kw('P', 'quand vous jouez un autre Pokémon sur son lieu.')}
-    ${kw('E', 'quand l\'adversaire joue un Pokémon sur son lieu.')}
-    ${kw('M', 'quand elle change de lieu.')}
-    ${kw('R', 'la première fois qu\'elle perd des PC.')}
-    ${kw('D', 'quand elle est détruite.')}
-    ${kw('X', 'quand elle est défaussée.')}
-    ${kw('H', 'à chaque fin de tour, tant qu\'elle est dans votre main.')}
+    ${kw('G', 'dès le début de la partie.')}
     ${kw('Z', 'juste avant le décompte final.')}
-    <h4>Statuts</h4>
-    <p class="stline"><u class="st poison"></u><b>Poison</b> : -1 PC à chaque fin de tour (Poison et Acier immunisés).</p>
-    <p class="stline"><u class="st burn"></u><b>Brûlure</b> : -2 PC (Feu immunisé).</p>
-    <p class="stline"><u class="st freeze"></u><b>Gel</b> : les PC ne peuvent plus augmenter, jusqu'à la fin du tour suivant (Glace immunisée).</p>
-    <p class="stline"><u class="st sleep"></u><b>Sommeil</b> : aucun talent jusqu'à la fin du tour suivant.</p>
+    <p><b>Première ligne :</b> les deux premières cartes de votre côté d'un lieu. <b>Gauche et droite :</b> les lieux sont numérotés de gauche à droite.</p>
+    <p><b>Horde :</b> vos Fantyrm gagnent +1 PC par niveau.</p>
+    <p><b>Déplacement :</b> si une carte peut se déplacer, faites-la glisser vers un autre lieu.</p>
     <p><b>Méga-Évolution :</b> une par partie, sur un de vos Pokémon.</p>
-    <p><b>Lieux :</b> chacun indique sa catégorie (révélation, continu, objectif, énergie, cumul, événement ou règle).</p>
+    <p><b>Lieux :</b> chacun indique sa catégorie (révélation, continu, énergie, événement ou règle).</p>
     <p>Touchez une carte posée pour voir d'où viennent ses PC.</p>
     <h4>La Ligue</h4>
     <p>Une aventure par région. Vous partez avec un partenaire et onze Pokémon modestes ; chaque victoire permet d'en capturer un ou d'en entraîner un. Trois vies, dont une rendue à mi-parcours et après le dernier badge.</p>
@@ -192,22 +187,21 @@ PT.Menu = ui => {
   const SORTS = {num:['Numéro', c => c.id, null], name:['Nom', c => c.name, null], cost:['Coût', c => c.cost, c => 'Coût ' + c.cost],
     power:['PC', c => c.power, c => c.power + ' PC'], type:['Type', c => c.types[0], c => TYPES[c.types[0]][0]], gen:['Génération', c => c.gen, c => 'Génération ' + c.gen]};
   const TAGS = {'':'Toutes', deck:'Dans le deck', mega:'Méga possible', form:'Formes', leg:'Légendaires et fabuleux',
-    k_A:'Arrivée', k_T:'Continu', k_F:'Fin de tour', k_O:'Objectif', k_P:'Renfort', k_E:'Embuscade', k_M:'Mouvement', k_R:'Riposte', k_H:'En main',
+    k_A:'Arrivée', k_T:'Continu', k_F:'Fin de tour', k_K:'Activation', k_S:'Compétence', k_U:'Début de tour', k_O:'Objectif', k_P:'Renfort', k_E:'Embuscade', k_M:'Mouvement', k_R:'Riposte', k_H:'En main',
     destroy:'Destruction', discard:'Défausse', move:'Déplacement', twice:'Doubler et rejouer', later:'Deck et prochaine carte'};
-  // familles de stratégies, lues dans les talents eux-mêmes
-  const PLAN = {destroy:q => ['sacrifie','mange','boom','detruit','ranime','renait'].includes(q.verb) || q.per === 'det' || q.cond === 'detruit' || q.when === 'D',
-    discard:q => ['defausse','jette'].includes(q.verb) || q.per === 'def' || q.when === 'X',
-    move:q => ['rallie','fuit','souffle','attire'].includes(q.verb) || q.per === 'dep' || q.when === 'M',
-    twice:q => ['double','echo','ampli','gonfle','turbo','rejoue','rejouetous'].includes(q.verb),
-    later:q => ['D','haut'].includes(q.target) || ['forge','turbo','appel'].includes(q.verb)};
+  // familles de stratégies, lues dans le texte des cartes
+  const PLAN = {destroy:/détrui|destruction/i, discard:/défauss/i, move:/déplac|autre lieu|autre emplacement|décale/i,
+    twice:/doubl|triple|rejoue|deux fois|de nouveau/i, later:/deck|pioche|prochaine carte|en main/i};
+  const says = (c, k) => textOf(c.id).some(l => PLAN[k].test(l.text));
+  const cost = c => Math.min(6, Math.max(1, c.cost));     // les pastilles 1 et 6 ramassent les extrêmes
   function matches() {
     const words = norm(filter.q).split(/\s+/).filter(Boolean);
     const tag = {'':() => true, deck:c => deck().ids.includes(c.id), mega:c => c.megas.length, form:c => c.form || c.id === 351, leg:c => c.legend,
-      ...Object.fromEntries(Object.entries(PLAN).map(([k, test]) => [k, c => A[c.id].list.some(test)]))}[filter.tag]
+      ...Object.fromEntries(Object.keys(PLAN).map(k => [k, c => says(c, k)]))}[filter.tag]
       || (c => A[c.id].list.some(q => q.when === filter.tag.slice(2)));
     const key = SORTS[filter.sort][1], dir = filter.desc ? -1 : 1;
     return Object.values(CARDS).filter(c => words.every(w => haystack(c).includes(w)) && tag(c) &&
-      (!filter.types.size || c.types.some(t => filter.types.has(t))) && (!filter.costs.size || filter.costs.has(c.cost)) && (!filter.gen || c.gen === +filter.gen))
+      (!filter.types.size || c.types.some(t => filter.types.has(t))) && (!filter.costs.size || filter.costs.has(cost(c))) && (!filter.gen || c.gen === +filter.gen))
       .sort((a, b) => dir * (typeof key(a) === 'string' ? key(a).localeCompare(key(b), 'fr') : key(a) - key(b)) || a.cost - b.cost || a.id - b.id);
   }
   function collection() {
@@ -215,12 +209,12 @@ PT.Menu = ui => {
     $('#sub').textContent = 'Collection et decks';
     const opt = (v, l, cur) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${l}</option>`;
     screen(`<div class="deckbar" id="deckbar"></div>
-      <div class="toolbar"><div class="searchrow"><input id="f-q" type="search" placeholder="Nom, type, effet (ex. brûle, pioche)" value="${esc(filter.q)}"></div>
+      <div class="toolbar"><div class="searchrow"><input id="f-q" type="search" placeholder="Nom, type, effet (ex. détruit, pioche)" value="${esc(filter.q)}"></div>
         <div class="searchrow"><select id="f-sort" aria-label="Trier par">${Object.entries(SORTS).map(([k, s]) => opt(k, 'Tri : ' + s[0], filter.sort)).join('')}</select>
           <button class="btn" data-go="dir" aria-label="Inverser l'ordre">${filter.desc ? '↓' : '↑'}</button>
           <select id="f-tag" aria-label="Catégorie">${Object.entries(TAGS).map(([k, l]) => opt(k, l, filter.tag)).join('')}</select>
           <select id="f-gen" aria-label="Génération">${opt('', 'Gén.', filter.gen)}${[1,2,3,4,5,6,7,8,9].map(n => opt(n, 'Gén. ' + n, filter.gen)).join('')}</select></div>
-        <div class="chips">${[1,2,3,4,5,6].map(n => `<button class="chip cost ${filter.costs.has(n) ? 'on' : ''}" data-cost="${n}" aria-label="Coût ${n}">${n}</button>`).join('')}</div>
+        <div class="chips">${[1,2,3,4,5,6].map(n => `<button class="chip cost ${filter.costs.has(n) ? 'on' : ''}" data-cost="${n}" aria-label="Coût ${n}">${n === 6 ? '6+' : n}</button>`).join('')}</div>
         <div class="chips scroll">${Object.entries(TYPES).map(([k, t]) => `<button class="chip ${filter.types.has(+k) ? 'on' : ''}" style="--c:${t[1]}" data-type="${k}">${t[0]}</button>`).join('')}</div>
         <div class="count"><span id="count"></span><button class="link" data-go="resetfilters">Effacer les filtres</button></div></div>
       <div class="grid" id="grid"></div><div id="more"></div>`);
@@ -228,7 +222,7 @@ PT.Menu = ui => {
   }
   function deckbar(added) {
     const d = deck(), ids = d.ids.slice().sort((a, b) => CARDS[a].cost - CARDS[b].cost);
-    const curve = [1,2,3,4,5,6].map(n => ids.filter(id => CARDS[id].cost === n).length), top = Math.max(1, ...curve);
+    const curve = [1,2,3,4,5,6].map(n => ids.filter(id => cost(CARDS[id]) === n).length), top = Math.max(1, ...curve);
     const avg = ids.length ? (ids.reduce((s, id) => s + CARDS[id].cost, 0) / ids.length).toFixed(1) : '0';
     $('#deckbar').innerHTML = `<div class="decktabs">${decks.map((x, i) => `<button class="${i === active ? 'on' : ''}" data-deck="${i}">${esc(x.name)}</button>`).join('')}
         ${decks.length < MAX_DECKS ? '<button data-go="newdeck" aria-label="Nouveau deck">＋</button>' : ''}</div>
@@ -288,7 +282,7 @@ PT.Menu = ui => {
   function setIds(ids, added) { deck().ids = valid(ids); delete deck().auto; save(); deckbar(added); mark(); }
 
   // ---------- deck tout fait, par style de jeu ou par type ----------
-  const when = key => c => A[c.id].list.some(q => q.when === key), plan = key => c => A[c.id].list.some(PLAN[key]);
+  const when = key => c => A[c.id].list.some(q => q.when === key), plan = key => c => says(c, key);
   const STYLES = {
     destroy:['Destruction', 'Sacrifier, mordre, faire renaître', plan('destroy')],
     discard:['Défausse', 'Jeter des cartes pour en profiter', plan('discard')],

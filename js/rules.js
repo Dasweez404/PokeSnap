@@ -34,172 +34,81 @@ const FORMS = {
   845: form(10182,'Gobe-Tout',3,`Gobe une proie (+3 PC) avec un allié Eau ici.`,
     (g,c) => g.alliesHere(c).some(a => g.typesOf(a).includes(11))),
 };
-// Morphéo suit la météo du lieu
-const CASTFORM = {10:[10013,'Solaire'], 11:[10014,'Eau de Pluie'], 15:[10015,'Blizzard']};
+// ---- Lieux (texte : js/sheet.js ; règles : js/places.js) ----
+const KINDS = {reveal:['💥','Effet à la révélation'], cont:['♾️','Effet continu'], energy:['🔋','Énergie'], time:['⏳','Effet à un moment précis'], rule:['📏','Règle spéciale']};
+const TINT = {reveal:'#6ea84f', cont:'#4a78c2', energy:'#d9a21b', time:'#8d5fb0', rule:'#c2604a'};
+const kindOf = (h, text) => /Énergie/.test(text) ? 'energy' : h.reveal ? 'reveal' : h.turns || h.end || h.turn || /issue du tour|pendant le tour/i.test(text) ? 'time' : h.power || h.lane || h.spread ? 'cont' : 'rule';
+const L = PLACE_SHEET.map(([name, text]) => {
+  const hooks = PLACE_HOOKS[name], kind = kindOf(hooks, text);
+  return {region:'', name, kind, color:TINT[kind], text, ...hooks};
+});
 
-// ---- Lieux ----
-const L = [];
-// Chaque lieu est un vrai endroit d'une région. Sa catégorie dit comment il agit :
-const KINDS = {reveal:['💥','Effet à la révélation'], cont:['♾️','Effet continu'], goal:['🎯','Objectif (une fois par camp)'],
-  energy:['🔋','Énergie'], stack:['📈','Effet cumulé'], time:['⏳','Effet à un moment précis'], rule:['📏','Règle spéciale']};
-let region = '';
-const loc = (name, emoji, kind, color, text, hooks = {}) => L.push({region, name, emoji, kind, color, text, ...hooks});
-const is = (g, c, ...types) => g.typesOf(c).some(t => types.includes(t));
-const both = fn => [0,1].forEach(fn);
-const fl = (g, i) => g.s.lanes[i].fl;
-const once = (g, c, i, key) => !fl(g, i)[key + c.p] && (fl(g, i)[key + c.p] = 1);
-const bump = (g, i, key, n = 1, max = 99) => fl(g, i)[key] = Math.min(max, (fl(g, i)[key] || 0) + n);
-// objectif : « progress » renvoie où en est un camp, « need » la cible, « reward » la récompense
-const goal = (need, progress, reward) => ({goal:{need, progress, reward},
-  track:(g,i,p) => fl(g, i)['goal' + p] ? '✓' : `${Math.min(need, Math.max(0, progress(g, p, i)))}/${need}`});
-
-region = 'Kanto';
-loc('Bourg Palette', '🏠', 'reveal', '#6ea84f', 'Chaque joueur pioche 1 carte.', {reveal:g => both(p => g.draw(p, 1))});
-loc('Forêt de Jade', '🐛', 'cont', T[7][1], '+1 PC par autre allié ici (+2 pour les Insecte).',
-  {power:(g,c) => (g.side(c.p, c.lane).length - 1) * (is(g, c, 7) ? 2 : 1)});
-loc('Mont Sélénite', '🌙', 'stack', T[18][1], 'Chaque fin de tour : +1 PC de clair de lune aux coûts 1 et 2.',
-  {end:(g,i) => bump(g, i, 'moon'), power:(g,c) => g.card(c).cost <= 2 ? fl(g, c.lane).moon || 0 : 0,
-    track:(g,i) => `+${fl(g, i).moon || 0}`});
-loc('Tour Pokémon', '👻', 'time', T[8][1], 'Fin du tour 5 : dans chaque camp, le plus faible cède 3 PC au plus fort.',
-  {end:(g,i) => { if (g.s.turn !== 5) return; both(p => { const list = g.side(p, i); if (list.length < 2) return;
-    const lo = g.weakest(list), hi = g.strongest(list); if (lo !== hi) { g.boost(lo, -3); g.boost(hi, 3); } }); }});
-loc('Centrale de Kanto', '⚡', 'energy', T[13][1], 'Votre 1er Pokémon joué ici : +2 Énergie au prochain tour.',
-  {enter:(g,c,i) => { if (once(g, c, i, 'volt')) g.addEnergy(c.p, 2); }});
-loc('Île Cramoisie', '🌋', 'time', T[10][1], 'Éruption fin du tour 4 : les Feu gagnent +4, les autres brûlent.',
-  {weather:10, end:(g,i) => { if (g.s.turn === 4) g.here(i).forEach(c => is(g, c, 10) ? g.boost(c, 4) : g.burn(c)); }});
-loc('Casino de Céladopole', '🎰', 'rule', '#c2465a', 'Un Pokémon joué ici gagne de -2 à +5 PC au hasard.',
-  {enter:(g,c) => g.boost(c, Math.floor(g.rand() * 8) - 2)});
-loc('Plateau Indigo', '🏆', 'goal', '#3d6fd6', 'Ayez 3 Pokémon ici : ils gagnent +3 PC.',
-  goal(3, (g,p,i) => g.side(p, i).length, (g,p,i) => g.side(p, i).forEach(c => g.boost(c, 3))));
-
-region = 'Johto';
-loc('Bourg Geon', '🌬️', 'reveal', '#5f9ea8', 'Les Pokémon dans les deux mains gagnent +1 PC.',
-  {reveal:g => both(p => g.s.players[p].hand.forEach(c => g.boost(c, 1)))});
-loc('Puits Ramoloss', '💤', 'rule', '#d9779c', 'Les Pokémon qui arrivent s\'endorment : leur talent ne s\'active pas.', {enter:(g,c) => g.sleep(c)});
-loc('Dojo d\'Irisia', '🥊', 'rule', T[2][1], 'En arrivant : duel avec le plus fort adversaire. Le perdant : -3 PC.',
-  {enter:(g,c) => { const f = g.strongest(g.foesHere(c)); if (f) g.boost(g.power(c) >= g.power(f) ? f : c, -3); }});
-loc('Ruines d\'Alpha', '🔤', 'stack', '#8a8577', 'Vos Pokémon ici : +1 PC par type différent parmi eux.',
-  {power:(g,c) => new Set(g.side(c.p, c.lane).flatMap(x => g.typesOf(x))).size,
-    track:(g,i,p) => `+${new Set(g.side(p, i).flatMap(x => g.typesOf(x))).size}`});
-loc('Lac Colère', '🐡', 'time', '#d9483b', 'Fin du tour 4 : le plus faible de chaque camp évolue : +5 PC.',
-  {end:(g,i) => { if (g.s.turn === 4) both(p => g.boost(g.weakest(g.side(p, i)), 5)); }});
-loc('Antre du Dragon', '🐉', 'rule', T[16][1], 'Seuls les coûts 3 et plus entrent. Les Dragon ont +4 PC.',
-  {canPlay:(g,c) => !c || g.card(c).cost >= 3, power:(g,c) => is(g, c, 16) ? 4 : 0});
-loc('Tour Carillon', '🔔', 'goal', '#e8a13c', 'Totalisez 12 PC ici : +2 Énergie au prochain tour.',
-  goal(12, (g,p,i) => g.total(p, i), (g,p) => g.addEnergy(p, 2)));
-
-region = 'Hoenn';
-loc('Sources de Vermilava', '♨️', 'cont', '#d9777a', 'Fin de tour : +1 PC à chaque Pokémon ici.', {end:(g,i) => g.here(i).forEach(c => g.boost(c, 1))});
-loc('Atalanopolis', '🌊', 'time', T[11][1], 'Fin de tour : la marée emporte le plus faible non-Eau de chaque camp.',
-  {weather:11, end:(g,i) => both(p => g.push(g.weakest(g.side(p, i).filter(c => !is(g, c, 11)))))});
-loc('Pilier Céleste', '🪶', 'time', T[3][1], 'Fin de tour : les Vol s\'envolent vers un autre lieu avec +2 PC.',
-  {end:(g,i) => g.here(i).filter(c => is(g, c, 3)).forEach(c => { if (g.push(c)) g.boost(c, 2); })});
-loc('Site Météore', '☄️', 'energy', '#8d5fb0', 'Fin de tour : le camp en tête ici gagne +1 Énergie.',
-  {end:(g,i) => { const w = g.leader(i); if (w >= 0) g.addEnergy(w, 1); }});
-loc('Mérouville', '🏢', 'goal', '#4f8a8b', 'Jouez un coût 5 ou 6 ici : il gagne +4 PC.',
-  goal(1, (g,p,i) => g.side(p, i).filter(c => g.card(c).cost >= 5).length,
-    (g,p,i) => g.boost(g.strongest(g.side(p, i).filter(c => g.card(c).cost >= 5)), 4)));
-
-region = 'Sinnoh';
-loc('Mont Couronné', '❄️', 'time', T[15][1], 'Fin de tour : -1 PC à chacun. Les Glace gagnent +2 à la place.',
-  {weather:15, end:(g,i) => g.here(i).forEach(c => g.boost(c, is(g, c, 15) ? 2 : -1))});
-loc('Île de Fer', '⚙️', 'cont', T[9][1], 'Force brute : aucun talent ici, mais chacun a +4 PC.', {mute:true, power:() => 4});
-loc('Grand Marais', '☠️', 'time', T[4][1], 'Fin de tour : tous empoisonnés. Les Poison gagnent +1 PC.',
-  {end:(g,i) => g.here(i).forEach(c => is(g, c, 4) ? g.boost(c, 1) : g.poison(c))});
-loc('Monde Distorsion', '🙃', 'rule', '#7b5cc4', 'Si les deux camps sont là, le total le plus BAS gagne.', {reverse:true});
-loc('Lac Savoir', '🔮', 'rule', T[14][1], 'En arrivant : comble la moitié de l\'écart avec le plus fort adverse.',
-  {enter:(g,c) => { const f = g.strongest(g.foesHere(c)); if (f) g.boost(c, Math.max(0, Math.ceil((g.power(f) - g.power(c)) / 2))); }});
-loc('Colonnes Lances', '🏛️', 'stack', '#8d94a6', 'Chaque Pokémon joué ici réveille les Colonnes : +1 PC à tous les siens.',
-  {enter:(g,c,i) => { bump(g, i, 'pillar' + c.p, 1, 4); }, power:(g,c) => fl(g, c.lane)['pillar' + c.p] || 0,
-    track:(g,i,p) => `+${fl(g, i)['pillar' + p] || 0}`});
-
-region = 'Unys';
-loc('Méanville', '🎡', 'stack', '#3aa66b', 'Chaque fin de tour en tête ici : +2 PC à vos Pokémon ici.',
-  {end:(g,i) => { const w = g.leader(i); if (w >= 0) bump(g, i, 'fan' + w, 2, 8); }, power:(g,c) => fl(g, c.lane)['fan' + c.p] || 0,
-    track:(g,i,p) => `+${fl(g, i)['fan' + p] || 0}`});
-loc('Désert Délassant', '🏜️', 'time', '#cf9a4a', 'Fin de tour : -1 PC au plus fort de chaque camp.',
-  {end:(g,i) => both(p => g.boost(g.strongest(g.side(p, i)), -1))});
-loc('Grotte Électrolithe', '💎', 'reveal', '#d9b52a', 'Chaque joueur a +2 Énergie ce tour.', {reveal:g => both(p => g.addEnergy(p, 2))});
-loc('Mont Foré', '🌀', 'time', T[5][1], 'Séisme fin du tour 5 : -4 PC à tous, sauf Vol et Sol.',
-  {end:(g,i) => { if (g.s.turn === 5) g.here(i).forEach(c => { if (!is(g, c, 3, 5)) g.boost(c, -4); }); }});
-loc('Volucité', '🌆', 'cont', '#4a78c2', 'Les Pokémon de coût 5 ou 6 ont +3 PC ici.', {power:(g,c) => g.card(c).cost >= 5 ? 3 : 0});
-
-region = 'Kalos';
-loc('Illumis', '🗼', 'reveal', '#e0b13c', 'La carte la plus chère de chaque main coûte 2 de moins.',
-  {reveal:g => both(p => g.cheapen(g.s.players[p].hand.slice().sort((a,b) => g.cost(b) - g.cost(a))[0], 2))});
-loc('Tour Maîtrise', '🧬', 'cont', '#b5548f', 'Les Pokémon capables de Méga-Évoluer ont +3 PC ici.',
-  {power:(g,c) => g.card(c).megas.length ? 3 : 0});
-loc('Grotte Coda', '🪨', 'rule', T[6][1], 'Le 2e Pokémon d\'un camp fait un éboulis : -3 PC au plus faible adverse.',
-  {enter:(g,c,i) => { if (g.side(c.p, i).length === 2) g.boost(g.weakest(g.foesHere(c)), -3); }});
-loc('Château de Combat', '🏰', 'goal', '#c2465a', 'Finissez 2 tours en tête ici : piochez 2 cartes.',
-  {end:(g,i) => { const w = g.leader(i); if (w >= 0) bump(g, i, 'lead' + w); },
-    ...goal(2, (g,p,i) => fl(g, i)['lead' + p] || 0, (g,p) => g.draw(p, 2))});
-loc('Flusselles', '🌺', 'goal', '#d9779c', 'Réunissez 3 types différents ici : +2 PC à tous vos Pokémon.',
-  goal(3, (g,p,i) => new Set(g.side(p, i).flatMap(x => g.typesOf(x))).size, (g,p) => g.board(p).forEach(c => g.boost(c, 2))));
-
-region = 'Alola';
-loc('Mont Lanakila', '🏔️', 'rule', '#5aa9d6', 'Impossible de jouer ici au tour 6.', {canPlay:g => g.s.turn < 6});
-loc('Jungle Sombrefange', '🌿', 'time', T[12][1], 'Fin de tour : le plus fort perd 2 PC, le plus faible les absorbe.',
-  {end:(g,i) => { const all = g.here(i); if (all.length < 2) return; const hi = g.strongest(all), lo = g.weakest(all); if (hi !== lo) { g.boost(hi, -2); g.boost(lo, 2); } }});
-loc('Paradis Æther', '🕊️', 'cont', '#c9b458', 'Sanctuaire : ici, aucun PC ne peut baisser et rien n\'est détruit.', {safe:true});
-loc('Canyon de Poni', '🚧', 'rule', '#8d7358', 'Seulement 2 Pokémon par camp ici.', {cap:2});
-loc('Colline Clapotis', '🔌', 'stack', T[13][1], 'Chaque fin de tour : les Électrik ici se chargent de +2 PC.',
-  {end:(g,i) => g.here(i).filter(c => is(g, c, 13)).forEach(c => g.boost(c, 2)), power:(g,c) => is(g, c, 13) ? 1 : 0});
-
-region = 'Galar';
-loc('Terres Sauvages', '⛺', 'reveal', '#5f8f4e', 'Un Pokémon sauvage apparaît ici dans chaque camp.',
-  {reveal:(g,i) => both(p => { if (g.full(p, i)) return; const ids = Object.keys(CARDS).map(Number).filter(id => CARDS[id].cost <= 2);
-    g.place(g.make(g.pick(ids), p), p, i); })});
-loc('Stade de Winscor', '🏟️', 'rule', '#d9483b', 'Dynamax ! Votre 1er Pokémon ici gagne +2 PC par tour restant.',
-  {enter:(g,c,i) => { if (once(g, c, i, 'max')) g.boost(c, 2 * (6 - g.s.turn)); }});
-loc('Motorby', '🏭', 'energy', '#c9772a', 'Fin de tour : +1 Énergie aux camps ayant 2 Pokémon ici.',
-  {end:(g,i) => both(p => { if (g.side(p, i).length >= 2) g.addEnergy(p, 1); })});
-loc('Kickenham', '🛡️', 'goal', '#6a5a8c', 'Totalisez 16 PC ici : -3 PC à tous les adversaires ici.',
-  goal(16, (g,p,i) => g.total(p, i), (g,p,i) => g.side(1 - p, i).slice().forEach(c => g.boost(c, -3))));
-loc('Corrifey', '🍄', 'cont', '#d67ac0', '+2 PC aux Fée et Psy, -1 PC aux Ténèbres.', {power:(g,c) => is(g, c, 14, 18) ? 2 : is(g, c, 17) ? -1 : 0});
-
-region = 'Hisui';
-loc('Rusti-Cité', '⛑️', 'cont', '#ff7b93', 'Un Pokémon qui arrive ici est soigné et gagne +1 PC.', {enter:(g,c) => { g.heal(c); g.boost(c, 1); }});
-loc('Plaines Obsidiennes', '🌾', 'rule', '#c9a227', '5 Pokémon possibles par camp ici.', {cap:5});
-loc('Terres Immaculées', '🌪️', 'rule', '#8fb8d0', 'La 1re carte de chaque camp jouée ici est soufflée ailleurs.',
-  {enter:(g,c,i) => { if (once(g, c, i, 'blown')) g.push(c); }});
-loc('Temple de Sinnoh', '🕯️', 'stack', '#6a5a8c', '+1 PC par Pokémon affaibli en jeu (max +6).',
-  {power:g => Math.min(6, g.weakened()), track:g => `+${Math.min(6, g.weakened())}`});
-
-region = 'Paldea';
-loc('Mesaledo', '🎓', 'reveal', '#c86b2e', 'Chaque joueur pioche 1 carte et gagne +1 Énergie.',
-  {reveal:g => both(p => { g.draw(p, 1); g.addEnergy(p, 1); })});
-loc('Zone Zéro', '🔷', 'stack', '#3f9fc4', 'Dès le tour 4, chaque tour : +1 PC à tous les Pokémon ici.',
-  {power:g => Math.max(0, g.s.turn - 3), track:g => `+${Math.max(0, g.s.turn - 3)}`});
-loc('Forteresse Star', '⭐', 'goal', '#4a4f9c', 'Ayez 2 Pokémon du même type ici : +1 Énergie par tour.',
-  {...goal(2, (g,p,i) => Math.max(0, ...g.side(p, i).flatMap(x => g.typesOf(x)).map((t, _, a) => a.filter(y => y === t).length)), (g,p,i) => { fl(g, i)['fort' + p] = 1; }),
-    end:(g,i) => both(p => { if (fl(g, i)['fort' + p]) g.addEnergy(p, 1); })});
-loc('Grotte des Voleurs', '🌑', 'time', T[17][1], 'Fin de tour : le camp en retard vole 2 PC au plus fort adverse.',
-  {end:(g,i) => { const w = g.leader(i); if (w < 0) return; const mine = g.strongest(g.side(1 - w, i)), prey = g.strongest(g.side(w, i)); if (mine && prey) { g.boost(prey, -2); g.boost(mine, 2); } }});
+// ---- Cartes ----
+// un mot-clé par phrase du texte : c'est ce que l'interface affiche en tête de ligne
+const WORDS = {A:['Arrivée','Arrivé'], T:['Continu','Continu'], F:['Fin de tour','Fin de tour'], U:['Début de tour','Début de tour'], G:['Début de partie','Début de partie'],
+  Z:['Fin de partie','Fin de partie'], O:['Objectif','Objectif'], K:['Activation','Activation'], S:['Compétence','Compétence'], N:['Passif','']};
+const HEAD = /(?=(?:Arrivée?|Continu|Fin de tour|Fin de partie|Début de tour|Début de partie|Objectif|Activation|Compétence) :)/;
+const sections = text => text.split(HEAD).map(s => s.trim()).filter(Boolean).map(s => {
+  const m = /^(Arrivée?|Continu|Fin de tour|Fin de partie|Début de tour|Début de partie|Objectif|Activation|Compétence) : (.*)$/s.exec(s);
+  const key = m ? Object.keys(WORDS).find(k => WORDS[k].includes(m[1])) : 'N';
+  return {key, when:WORDS[key][0], hint:'', text:m ? m[2][0].toUpperCase() + m[2].slice(1) : s};
+});
+// ceux qui relancent d'autres cartes ne sont pas relancés à leur tour
+const COPYCATS = new Set(['Dialga','Queulorior','Zoroark','Tokopiyon','Chacripan','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Cosmovum','Morphéo','Pêchaminus','Zoroark de Hisui','Meloetta']);
+const TEXT = {};
+const custom = (key, name, text) => {
+  const def = EFFECTS[name] || {};
+  const lines = TEXT[key] = sections(def.text || text);
+  const list = lines.map(l => ({when:l.key}));
+  if (def.destroyed) list.push({when:'D'});
+  if (def.discarded) list.push({when:'X'});
+  return {...def, name:lines[0]?.when || '', list, custom:true, copycat:COPYCATS.has(name), relay:def.relay};
+};
 
 // ---- Construction des cartes ----
-const CURVE = [0,2.5,4.5,6.5,9,11.5,14.5];  // PC d'une carte dont le talent ne vaudrait rien
-const SHARE = [.15,.37,.59,.77,.91,1.01];   // répartition des coûts par rang de stats
-
-// PT_ADJ (js/balance.js) : correction de PC par carte, mesurée par tools/balance.js
-const ADJ = globalThis.PT_ADJ || {};
 const SPEC = {};
 for (const line of SPECS.trim().split('\n')) {
   const [id, name, spec] = line.split('|');
   SPEC[id] = [name, spec];
 }
-const rank = DEX.slice().sort((a,b) => a[3] - b[3] || a[0] - b[0]);
 const CARDS = {};
-rank.forEach(([id, name, types, bst, gen, legend], i) => {
-  const cost = 1 + SHARE.findIndex(s => (i + .5) / rank.length < s);
-  if (!SPEC[id]) throw new Error('talent manquant : ' + id + ' ' + name);
-  const ab = A[id] = Talents.compile(...SPEC[id]);
-  const base = CURVE[cost] + (legend ? 1 : 0) - Talents.worth(ab) * (.6 + cost * .1);
-  const power = Math.min(18, Math.max(0, Math.round(base) + (ADJ[id] || 0)));
-  CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:FORMS[id] || null, growth:Talents.growth(ab),
+for (const [id, name, types, , gen, legend] of DEX) {
+  const row = SHEET[id] || EXTRA[name];
+  let cost, power, growth = 0;
+  if (row) {
+    let text;
+    [cost, power, text] = row;
+    const ab = A[id] = text ? custom(id, name, text) : {name:'', list:[]};
+    growth = ab.end ? 1.5 : ab.played ? 1 : 0;
+  } else {
+    [cost, power] = KEPT[id];
+    const ab = A[id] = Talents.compile(...SPEC[id]);
+    growth = Talents.growth(ab);
+  }
+  CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:row ? null : FORMS[id] || null, growth,
     megas:MEGAS.filter(m => m[0] === id).map(m => ({pid:m[1], name:m[2]}))};
-});
-const textOf = id => Talents.describe(A[id]);
+}
 
-globalThis.PT = {TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, CASTFORM, textOf, FORMS, TOKENS:Talents.TOKENS};
+// ---- Invocations ----
+// le Pokémon qui prête son image à chacune
+const FACE = {'Rocher Brut':[74,6], 'Rongourmand':[819,1], 'Tutankafer':[563,8], 'Séracrawl':[713,15], 'Méios':[578,14], 'Apitrini':[415,7], 'Raikou (Esprit)':[243,13],
+  'Magnéti':[81,13], 'Gringolem':[622,5], 'Reshiram':[643,10], 'Reflet Métamorph':[132,1], 'Mimigal':[167,7], 'Charme Cocotine':[682,18], 'Plume Électhor':[145,13],
+  'Aile Flamenroule':[662,3], 'Éclat Hachécateur':[900,6], 'Lame Monorpale':[679,9], 'Moyade':[592,11], 'Gourmelet':[820,1], 'Polarhume':[613,15], 'Furaiglon':[627,3],
+  'Nucléos':[774,6], 'Archéomire':[437,9], 'Khélocrok':[833,11], 'Sorbébé':[582,15], 'Vrombi':[965,4], 'Archéapti':[566,6], 'Ningale':[714,3], 'Ptyranidur':[697,6],
+  'Flamme Funécire':[607,8], 'Orbe de Qulbutoké':[202,14], 'Fantyrm':[885,16], 'Bleuseille':[872,15], 'Charbambin':[935,10], 'Fusion Kyurem':[646,16]};
+const blank = {megas:[], form:null, growth:0, legend:false};
+const TOKENS = {};
+const token = (name, cost, power, text) => {
+  const [pid, type] = FACE[name] || (name.startsWith('Gemme') ? [493,1] : name.startsWith('Flèche') ? [332,12] : name.startsWith('Pierre') ? [386,14]
+    : name.startsWith('Sort') ? [225,15] : name.startsWith('Rituel') ? [890,4] : name.startsWith('Outil') ? [553,17] : name.startsWith('Bouclier') ? [280,14] : [132,1]);
+  TOKENS[name] = {pid, name, types:[type], cost, power, ...blank};
+  A['t:' + name] = text ? custom('t:' + name, 't:' + name, text) : {...EFFECTS['t:' + name], name:'', list:[]};
+};
+for (const row of TOKEN_SHEET) token(...row);
+token('Monstre', 6, 10, '');
+token('Chevalier d\'Avalon', 4, 8, '');
+Object.assign(TOKENS, Talents.TOKENS);
+const textOf = key => TEXT[key] || (A[key]?.list?.length && !A[key].custom ? Talents.describe(A[key]) : []);
+
+globalThis.PT = {TYPES:T, STRONG, A, CARDS, LOCS:L, KINDS, textOf, FORMS, TOKENS};
 })();
