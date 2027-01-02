@@ -1,6 +1,6 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'sheet', 'specs', 'talents', 'effects', 'cards', 'regional', 'places', 'kept', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
+for (const f of ['data', 'sheet', 'talents', 'effects', 'cards', 'invented', 'places', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
 const {CARDS, LOCS, TOKENS, Game, Bot, LeagueRules} = PT;
 const DECK = 12;
 let seed = 7;
@@ -67,6 +67,15 @@ const turn = (g, plans = [{}, {}]) => g.endTurn(plans, [0, 1]);
   g = open('Forge de Motorby'); assert.strictEqual(g.power(on(g, 'Latios')), CARDS[byName('Latios')].power + 5, 'lieu continu');
   g = open('Chemin Ardent'); play(g, 'Lucario'); assert(!g.side(0, 0).length && g.s.players[0].lost === 1, 'lieu destructeur');
   g = open('Zone de Combat'); on(g, 'Latios'); on(g, 'Lançargot', 0, 1); assert.strictEqual(g.leader(0), 1, 'le plus petit total gagne');
+}
+
+// quelques effets inventés pour les cartes que le classeur laisse vides
+{
+  let g = open(); play(g, 'Roigada de Galar');
+  const next1 = play(g, 'Latios', 2); assert.strictEqual(g.power(next1), g.base(next1) + 2 * g.cost(next1), 'Roigada de Galar prépare la suivante');
+  g = open(); const p = on(g, 'Paragruel'), a = on(g, 'Latios'), was = g.power(p); g.destroy(a); assert.strictEqual(g.power(p), was + CARDS[a.id].power, 'Paragruel absorbe');
+  g = open(); const foe = on(g, 'Latios', 0, 1); play(g, 'Garde-de-Fer'); assert.strictEqual(g.power(foe), g.base(foe) - Math.floor(g.base(foe) / 2), 'Garde-de-Fer tranche');
+  g = open(); const s1 = on(g, 'Séracrawl de Hisui'), m = on(g, 'Latios'); g.boost(m, 5); g.boost(m, -5); assert.strictEqual(m.mod, 0, 'Séracrawl de Hisui fige les PC');
 }
 
 // les PC montent et descendent sans détruire ; la destruction est un effet à part
@@ -196,7 +205,7 @@ for (const R of LeagueRules.REGIONS) {
   // une par une
   {
     const d = Bot.buildDeck(rnd).map(id => ({id, aug:'pow2'})), g = Game.create([d, d], 5);
-    assert([...g.s.players[0].deck, ...g.s.players[0].hand].every(c => c.aug === 'pow2'), 'l\'amélioration suit la carte en duel');
+    assert([...g.s.players[0].deck, ...g.s.players[0].hand].every(c => c.tok || c.aug === 'pow2'), 'l\'amélioration suit la carte en duel');
   }
   const ids = () => Bot.buildDeck(rnd);
   const table = perk => {

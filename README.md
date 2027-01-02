@@ -36,22 +36,19 @@ serveur arbitre, donc un joueur qui fouille dans son navigateur peut voir la mai
 
 ## Cartes
 
-Sont incluses les espèces sans évolution suivante (chaque branche compte) ainsi que tous les légendaires et fabuleux.
+Les cartes, leurs coûts, leurs PC et leurs effets viennent du classeur ; `tools/build-sheet.py` en tire `js/sheet.js`.
 
-- **Coût** : selon le total des stats de base (1 à 6).
-- **Effet** : un par Pokémon dans `js/specs.js`, écrit pour ce jeu à partir de ses types et de son comportement. Le texte affiché est généré depuis la même ligne que l'effet.
-  Deux Pokémon n'ont jamais le même effet, même avec des chiffres différents, ni le même nom de talent (les tests le vérifient).
-- **PC** : une valeur de départ selon le coût et la force de l'effet, puis une correction mesurée par simulation (`js/balance.js`).
-- **Formes** : Froussardine, Exagide, Darumacho, Morpeko, Mimiqui, Palafin, Zygarde… changent selon une condition.
+- **Effet** : ceux du classeur sont codés dans `js/cards.js` ; les cartes que le classeur laisse sans effet reçoivent le leur dans `js/invented.js`.
+- **Lieux** : leurs règles sont dans `js/places.js`.
 - **Méga-Évolution** : une par partie.
 
 ## Fichiers
 
 | Fichier | Rôle |
 | --- | --- |
-| `js/specs.js` | l'effet de chaque Pokémon : `id\|nom\|description` |
-| `js/talents.js` | interprète ces descriptions et écrit leur texte |
-| `js/rules.js` | formes, lieux, coûts et PC |
+| `js/cards.js`, `js/invented.js` | effets des cartes |
+| `js/talents.js` | déclencheurs et invocations communes |
+| `js/rules.js` | assemble cartes, lieux et invocations |
 | `js/engine.js` | déroulement d'une partie |
 | `js/bot.js` | adversaire et decks aléatoires |
 | `js/duel.js` | duel en ligne : salon, échange des coups, reprise |

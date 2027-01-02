@@ -1,5 +1,4 @@
-// Interpréteur des talents : chaque carte est décrite dans specs.js, et son texte
-// est généré depuis la même description que son effet. Les deux ne peuvent pas diverger.
+// Déclencheurs et invocations communes à toutes les cartes.
 //
 // Une clause : « Quand verbe[N][*par] [cible] [?condition] », par exemple « A -3 F ?tard ».
 // Les PC ne sont pas des points de vie : ils montent et descendent (même sous zéro) sans jamais

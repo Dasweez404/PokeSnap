@@ -377,7 +377,6 @@ E('Séléroc', arr((g,c) => { horde(g,c,2); b(g, allies(g,c).concat(hand(g,c)).f
 E('Solaroc', onDestroyed((g,c) => { b(g, hand(g,c), 1); g.bounce(c); }));
 E('Serpang', skill((g,c,i) => horde(g,c,2,i)));
 E('Tomberro', arr((g,c) => self(g,c, g.board(c.p).filter(x => x.tok === 'Fantyrm').reduce((s,x) => s + Math.max(0, g.power(x)), 0))));
-E('Tutétékri', act((g,c) => { const n = destroyAll(g, mates(g,c)); self(g,c, 2 * n); g.push(c); }));
 E('Relicanth', end((g,c) => { const x = hand(g,c)[0]; if (x && g.discard(x)) self(g,c,2); }));
 E('Roigada', {turn:(g,c) => b(g, hand(g,c).concat(g.board(c.p)).filter(x => x.fl.tossed), 1), onLoss:(g,c,x,how) => { if (how === 'discard' && x.p === c.p) x.fl.tossed = 1; }});
 E('Lovdisc', arr((g,c) => { const x = lastMine(g,c); if (x && x.lane >= 0) { g.absorb(c, x); self(g,c, Math.max(0, g.power(c))); } }));
@@ -547,23 +546,4 @@ E('Tokorico', {activate:(g,c) => [() => b(g, mates(g,c), 2), () => b(g, foes(g,c
 EFFECTS.Tokorico.text = 'Activation : selon le tour, +2 PC aux alliés ici, -2 PC aux adversaires ici, +2 Énergie ou 2 cartes.';
 E('Minotaupe', arr((g,c) => { const x = deck(g,c).pop(); if (!x) return; const n = g.cost(x); [0,1].forEach(() => g.give(c.p, 'Rocher Brut', {power:n})); }));
 E('Scarabrute', onPlayHere((g,c,x) => { if (g.value(x) > g.value(c)) { self(g,c,2); g.push(c); } }));
-})();
-
-// Cartes sans effet dans le classeur : effets inventés pour le jeu.
-(() => {
-'use strict';
-const {E, mates, foes, ohand, some, dearest, strongest, arr, end, act, onFoeHere, b} = FXLIB;
-const T = (name, text, def) => E(name, {...def, text});
-T('Papilusion', 'Arrivé : Sa Poudre Dodo efface le texte de la prochaine carte que l\'adversaire joue ici.',
-  onFoeHere((g,c,x) => { if (!c.fl.used) { c.fl.used = 1; g.erase(x); } }));
-T('Mackogneur', 'Arrivé : Enchaîne quatre coups de poing, chacun retirant 1 PC à une carte adverse ici au hasard.',
-  arr((g,c) => { for (let k = 0; k < 4; k++) some(g, foes(g,c), 1).forEach(x => g.boost(x, -1)); }));
-T('Grolem', 'Activation : Explose ! Retire 4 PC à chaque carte adverse ici, puis se détruit.',
-  act((g,c) => { foes(g,c).forEach(x => g.boost(x, -4)); g.destroy(c); }));
-T('Staross', 'Fin de tour : Son noyau rend leurs PC perdus à vos autres cartes ici.',
-  end((g,c) => mates(g,c).forEach(x => g.heal(x))));
-T('Luxray', 'Arrivé : Son regard perce les murs : la carte la plus coûteuse de la main adverse perd 3 PC.',
-  arr((g,c) => g.boost(dearest(g, ohand(g,c)), -3)));
-T('Bétochef', 'Arrivé : Abat ses piliers sur la carte adverse la plus forte ici, qui perd 5 PC.',
-  arr((g,c) => g.boost(strongest(g, foes(g,c)), -5)));
 })();

@@ -54,7 +54,7 @@ const sections = text => text.split(HEAD).map(s => s.trim()).filter(Boolean).map
   return {key, when:WORDS[key][0], hint:'', text:m ? m[2][0].toUpperCase() + m[2].slice(1) : s};
 });
 // ceux qui relancent d'autres cartes ne sont pas relancés à leur tour
-const COPYCATS = new Set(['Dialga','Queulorior','Zoroark','Tokopiyon','Miascarade','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Boumata','Morphéo','Pêchaminus','Zoroark de Hisui','Meloetta']);
+const COPYCATS = new Set(['Dialga','Queulorior','Zoroark','Tokopiyon','Miascarade','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Boumata','Morphéo','Pêchaminus','Meloetta']);
 const TEXT = {};
 const custom = (key, name, text) => {
   const def = EFFECTS[name] || {};
@@ -66,26 +66,14 @@ const custom = (key, name, text) => {
 };
 
 // ---- Construction des cartes ----
-const SPEC = {};
-for (const line of SPECS.trim().split('\n')) {
-  const [id, name, spec] = line.split('|');
-  SPEC[id] = [name, spec];
-}
 const CARDS = {};
 for (const [id, name, types, , gen, legend] of DEX) {
+  // le classeur d'abord ; sans effet chez lui, c'est js/invented.js qui le donne
   const row = SHEET[id] || EXTRA[name];
-  let cost, power, growth = 0;
-  if (row) {
-    let text;
-    [cost, power, text] = row;
-    const ab = A[id] = text || EFFECTS[name]?.text ? custom(id, name, text) : {name:'', list:[]};
-    growth = ab.end ? 1.5 : ab.played ? 1 : 0;
-  } else {
-    [cost, power] = KEPT[id];
-    const ab = A[id] = Talents.compile(...SPEC[id]);
-    growth = Talents.growth(ab);
-  }
-  CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:row ? null : FORMS[id] || null, growth,
+  const [cost, power] = row, text = row[2] || EXTRA[name]?.[2] || '';
+  const ab = A[id] = text || EFFECTS[name]?.text ? custom(id, name, text) : {name:'', list:[]};
+  const growth = ab.end ? 1.5 : ab.played ? 1 : 0;
+  CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:null, growth,
     megas:MEGAS.filter(m => m[0] === id).map(m => ({pid:m[1], name:m[2]}))};
 }
 
