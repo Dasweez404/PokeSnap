@@ -40,7 +40,7 @@ Les cartes, leurs coûts, leurs PC et leurs effets viennent du classeur ; `tools
 
 - **Effet** : ceux du classeur sont codés dans `js/cards.js` ; les cartes que le classeur laisse sans effet, et les Pokémon qui n'y figurent pas, reçoivent le leur dans `js/invented.js`.
 - **Lieux** : leurs règles sont dans `js/places.js`.
-- **Méga-Évolution** : une par partie.
+- **Méga-Évolution** : une par partie ; son bonus et son effet dépendent de son type (`js/megas.js`).
 
 ## Fichiers
 

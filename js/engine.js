@@ -4,7 +4,7 @@
 const {CARDS, LOCS, A, STRONG, TOKENS} = PT;
 const PLAIN = {name:'', list:[]};   // carte sans talent (ou texte effacé)
 const BALL = 'ball';     // la Poké Ball du « Sac Sans Fond » est une invocation
-const HAND_MAX = 7, TURNS = 6, MEGA_BONUS = 4;
+const HAND_MAX = 7, TURNS = 6;
 // Draft. Une « amélioration » est portée par une carte (`aug`) en plus de son talent ;
 // un « avantage » est choisi au départ de l'aventure et vaut pour tout le camp (`perk`).
 const when = w => d => A[d.key].list.some(q => q.when === w);
@@ -191,7 +191,7 @@ class Game {
   }
   // somme des lignes d'`explain`, sans les construire
   power(c) {
-    let v = this.base(c) + c.mod + (c.mega ? MEGA_BONUS : 0);
+    let v = this.base(c) + c.mod + (c.mega?.bonus || 0);
     if (c.lane < 0) return v;
     if (c.fl.hidden) return 0;
     const k = 'p' + c.u;
@@ -232,7 +232,7 @@ class Game {
     const add = (why, n) => { if (!n) return; const e = rows.find(r => r[0] === why); if (e) e[1] += n; else rows.push([why, n]); };
     add(c.p ? 'Niveau du dresseur' : 'Entraînement', c.lv);
     for (const [why, n] of this.extras(c)) add(why, n);
-    add('Méga-Évolution', c.mega ? MEGA_BONUS : 0);
+    add('Méga-Évolution', c.mega?.bonus || 0);
     for (const [why, n] of c.log || []) add(why === this.name(c) ? 'Son talent' : why, n);
     if (c.lane < 0) return rows;
     const k = 'p' + c.u;
@@ -295,7 +295,7 @@ class Game {
   copyStats(to, from) { if (!to || !from) return; to.mod = from.mod; if (from.log) to.log = from.log.map(e => [...e]); else delete to.log; if (from.base !== undefined) to.base = from.base; }
   sturdy(c) {
     if (c.lane < 0) return false;
-    if (this.loc(c.lane)?.safe || (this.ability(c).sturdy && !this.muted(c))) return true;
+    if (c.mega?.guard || this.loc(c.lane)?.safe || (this.ability(c).sturdy && !this.muted(c))) return true;
     return this.side(c.p, c.lane).some(x => this.ability(x).shield && !this.muted(x));
   }
   // Riposte : la première fois qu'un Pokémon en jeu perd des PC
@@ -309,7 +309,7 @@ class Game {
     return this.all().some(x => x !== c && this.ability(x)[kind] && !this.muted(x) && this.ability(x)[kind](this, x, c));
   }
   protected(c) {
-    if (this.ability(c).anchor && !this.muted(c)) return true;
+    if (c.mega?.anchor || (this.ability(c).anchor && !this.muted(c))) return true;
     return c.lane >= 0 && this.side(c.p, c.lane).some(x => this.ability(x).protect && !this.muted(x));
   }
   indestructible(c) { return this.protected(c) || this.guarded('keep', c) || (c.lane >= 0 && !!this.loc(c.lane)?.safe) || (c.lane >= 0 && !!this.loc(c.lane)?.keep); }
@@ -658,8 +658,10 @@ class Game {
     pl.mega = true;
     this.s.megaTurn = this.s.turn;
     c.mega = form;
-    this.say(`${form.name} ! Méga-Évolution, +${MEGA_BONUS} PC.`, p);
+    this.say(`${form.name} ! Méga-Évolution, +${form.bonus} PC. ${form.text}`, p);
     this.emit('mega', {u:c.u, lane:c.lane});
+    const run = MEGA_FX[form.fx].run;
+    if (run) this.as(form.name, () => run(this, c));
     return true;
   }
   playCard(p, u, i) {
@@ -762,7 +764,7 @@ class Game {
   // ---- déplacements et activations choisis par le joueur ----
   canMove(c, to) {
     if (!c || c.lane < 0 || c.lane === to || this.full(c.p, to) || this.stuck(c)) return false;
-    const m = this.muted(c) ? 0 : this.ability(c).move || 0;
+    const m = Math.max(c.mega?.move || 0, this.muted(c) ? 0 : this.ability(c).move || 0);
     return c.aug === 'mobile' || m === 99 || (m > (c.fl.stepped || 0)) || c.fl.free === this.s.turn || this.loc(to)?.open?.(this, c) || this.s.lanes[to].fl.gate === this.s.turn
       || this.all().some(x => this.ability(x).lets?.(this, x, c, to) && !this.muted(x));
   }
@@ -859,5 +861,5 @@ dress(PERKS, `petits:eviolite:7a4fd6 montee:rare-candy:3f7fe0 nurserie:lucky-egg
 
 PT.Game = Game; PT.AUGS = AUGS; PT.PERKS = PERKS; PT.BALL = BALL;
 PT.itemIcon = a => a ? `<img class="item" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${a.item}.png" alt="" draggable="false" onerror="this.style.visibility='hidden'">` : '';
-PT.HAND_MAX = HAND_MAX; PT.TURNS = TURNS; PT.MEGA_BONUS = MEGA_BONUS;
+PT.HAND_MAX = HAND_MAX; PT.TURNS = TURNS; 
 })();

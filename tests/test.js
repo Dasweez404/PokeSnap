@@ -1,6 +1,6 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'sheet', 'talents', 'effects', 'cards', 'invented', 'swaps', 'places', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
+for (const f of ['data', 'sheet', 'talents', 'effects', 'cards', 'invented', 'swaps', 'megas', 'places', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
 const {CARDS, LOCS, TOKENS, Game, Bot, LeagueRules} = PT;
 const DECK = 12;
 let seed = 7;
@@ -100,6 +100,18 @@ const turn = (g, plans = [{}, {}]) => g.endTurn(plans, [0, 1]);
   const g = open(); play(g, 'Magnézone'); assert(g.board(0).filter(x => x.tok === 'Magnéti').length > 0, 'Magnézone appelle ses Magnéti');
 }
 
+// Méga-Évolutions : un effet selon le type, différent entre deux formes d'un même Pokémon
+{
+  for (const c of Object.values(CARDS)) assert.strictEqual(new Set(c.megas.map(m => m.fx)).size, c.megas.length, c.name + ' : deux Méga au même effet');
+  for (const c of Object.values(CARDS)) c.megas.forEach((m, i) => {
+    const g = open(), x = on(g, c.name); on(g, 'Latios'); on(g, 'Lucario', 0, 1); hold(g, 'Latios', 1); g.s.players[0].deck = [g.make(byName('Latios'), 0)];
+    assert(g.megaEvolve(0, {u:x.u, i}) && Number.isFinite(g.power(x)), m.name);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(x.mega)), x.mega, m.name + ' : état en JSON');
+  });
+  const g = open(), a = on(g, 'Dracaufeu'), f = on(g, 'Latios', 0, 1), was = g.power(f); g.megaEvolve(0, {u:a.u, i:1});
+  assert.strictEqual(g.power(f), was - 2, 'Méga-Dracaufeu Y brûle');
+}
+
 // les PC montent et descendent sans détruire ; la destruction est un effet à part
 {
   const g = open(), c = on(g, 'Latios');
@@ -122,7 +134,7 @@ const sound = (g, why) => {
     assert(pl.hand.length <= 7, 'main trop grande : ' + why);
     for (const c of [...g.board(p), ...pl.hand, ...pl.det, ...pl.disc, ...pl.deck]) { assert(!seen.has(c.u), 'carte en double : ' + why); seen.add(c.u); assert(g.cost(c) >= 0, 'coût : ' + why); }
     for (const c of [...g.board(p), ...pl.hand])
-      assert.strictEqual(g.explain(c).reduce((s, r) => s + r[1], 0), g.value(c) + (c.lane < 0 && c.mega ? PT.MEGA_BONUS : 0), `détail de ${g.name(c)} (${why})`);
+      assert.strictEqual(g.explain(c).reduce((s, r) => s + r[1], 0), g.value(c) + (c.lane < 0 && c.mega ? c.mega.bonus : 0), `détail de ${g.name(c)} (${why})`);
   }
 };
 ids.forEach((id, n) => {
@@ -216,7 +228,7 @@ for (const R of LeagueRules.REGIONS) {
       for (let p = 0; p < 2; p++) {
         for (const c of [...g.board(p), ...g.s.players[p].hand]) {
           used.add(c.aug);
-          assert.strictEqual(g.explain(c).reduce((s, r) => s + r[1], 0), c.lane < 0 ? g.base(c) + c.mod + (c.mega ? PT.MEGA_BONUS : 0) : g.power(c), `détail avec ${c.aug} / ${g.s.players[p].perk}`);
+          assert.strictEqual(g.explain(c).reduce((s, r) => s + r[1], 0), c.lane < 0 ? g.base(c) + c.mod + (c.mega?.bonus || 0) : g.power(c), `détail avec ${c.aug} / ${g.s.players[p].perk}`);
           assert(g.cost(c) >= 0, 'coût négatif');
         }
         for (let i = 0; i < 3; i++) assert(g.side(p, i).length <= 5 && g.side(p, i).every(c => c.lane === i), `lieux avec ${g.s.players[p].perk}`);

@@ -78,7 +78,10 @@ for (const [id, name, types, , gen, legend] of DEX) {
   const ab = A[id] = text || EFFECTS[src]?.text ? custom(id, src, text, SWAP_TEXT[name]) : {name:'', list:[]};
   const growth = ab.end ? 1.5 : ab.played ? 1 : 0;
   CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:null, growth,
-    megas:MEGAS.filter(m => m[0] === id).map(m => ({pid:m[1], name:m[2]}))};
+    megas:MEGAS.filter(m => m[0] === id).map(m => {
+      const fx = MEGA_OF[m[1]], {run, ...data} = MEGA_FX[fx];     // l'état de la partie reste en JSON
+      return {pid:m[1], name:m[2], fx, ...data};
+    })};
 }
 
 // ---- Invocations ----

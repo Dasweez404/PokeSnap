@@ -200,7 +200,7 @@ function details(id, opts = {}) {
   const lines = [...talentLines(id)];
   if (!lines.length) lines.push('<p class="muted">Aucune capacité.</p>');
   if (d.form) lines.push(`<p><b>Forme :</b> ${esc(d.form.text)}</p>`);
-  if (d.megas.length) lines.push(`<p><b>Méga-Évolution :</b> +${PT.MEGA_BONUS} PC.</p>`);
+  for (const m of d.megas) lines.push(`<p><b>${esc(m.name)} :</b> +${m.bonus} PC. ${esc(m.text)}</p>`);
   const card = opts.card || {}, pid = card.pid ?? id, pow = card.power ?? d.power, [t1, t2] = colors(id);
   const [prev, next] = opts.nav || [];
   const looks = !store.get('full', false) ? '' : `<div class="looks" role="group" aria-label="Variante de la carte">${Scenes.LOOKS.map((name, i) =>
@@ -395,7 +395,7 @@ function draw(g, ev = {}) {
     for (const [id, p] of [['#myscore', 0], ['#foescore', 1]]) { const x = g.times(p, i); $(id + i).dataset.times = x > 1 ? '×' + x : ''; }
     // ce que les cartes posées vont apporter (PC inscrits, avant les talents)
     const coming = planning ? staged.filter(m => m.lane === i && handCard(m.u)) : [];
-    $('#plus' + i).textContent = coming.length ? '+' + coming.reduce((sum, m) => { const c = handCard(m.u); return sum + g.base(c) + c.mod + (megaPick?.u === c.u ? PT.MEGA_BONUS : 0); }, 0) : '';
+    $('#plus' + i).textContent = coming.length ? '+' + coming.reduce((sum, m) => { const c = handCard(m.u); return sum + g.base(c) + c.mod + (megaPick?.u === c.u ? CARDS[c.id].megas[megaPick.i].bonus : 0); }, 0) : '';
   }
   hand.forEach((n, i) => n.style.setProperty('--k', i - (hand.length - 1) / 2));
   place($('#hand'), hand);
@@ -1188,7 +1188,7 @@ function chooseMega(u) {
   const pick = i => { megaPick = {u, i}; FX.sound('up'); draw(game); const at = FX.center(nodes.get(u)); FX.ring(at.x, at.y, '#ffd84d', at.w * 1.5); FX.burst(at.x, at.y, '#ffd84d', 18); };
   if (megas.length === 1) return pick(0);
   draw(game);
-  sheet(`<h3>Quelle Méga-Évolution ?</h3><div class="row">${megas.map((m, i) => `<button class="btn gold" data-mega="${u}:${i}">${esc(m.name)}</button>`).join('')}</div>`);
+  sheet(`<h3>Quelle Méga-Évolution ?</h3><div class="row">${megas.map((m, i) => `<button class="btn gold" data-mega="${u}:${i}">${esc(m.name)}</button>`).join('')}</div>${megas.map(m => `<p><b>${esc(m.name)} :</b> +${m.bonus} PC. ${esc(m.text)}</p>`).join('')}`);
 }
 function inspect(u, buttons) {
   const g = view, c = g.board(0).concat(g.board(1), g.s.players[0].hand).find(x => x.u === u);
