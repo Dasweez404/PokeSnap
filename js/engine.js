@@ -328,7 +328,7 @@ class Game {
       if (i < 0) break;
       const [c] = from.splice(i, 1);
       c.fl.drawn = this.s.turn;                       // la main de départ (tour 0) ne compte pas
-      if (pl.evil && (pl.marked || 0) < 6) { c.fl.evil = 1; pl.marked = (pl.marked || 0) + 1; }
+      if (pl.evil && (pl.marked || 0) < (A[pl.evil].band || 6)) { c.fl.evil = 1; pl.marked = (pl.marked || 0) + 1; }
       this.hold(c, p); got.push(c);
       if (pl.blessed) { delete pl.blessed; c.off++; this.as(PERKS.champion.name, () => this.shift(c, 1)); }
       const ab = this.ability(c);
@@ -711,18 +711,18 @@ class Game {
     this.checkGoals();
     return true;
   }
-  // les « maléfiques » : les 6 premières cartes piochées fusionnent une fois toutes en jeu
+  // les « maléfiques » : les premières cartes piochées (6, ou ability.band) fusionnent une fois toutes en jeu
   corrupt(c) {
     const pl = this.s.players[c.p];
     if (!pl.evil || !c.fl.evil || c.lane < 0) return;
     const band = this.board(c.p).filter(x => x.fl.evil);
-    if (band.length < 6) return;
+    if (band.length < (A[pl.evil].band || 6)) return;
     const sum = band.reduce((s, x) => s + Math.max(0, this.value(x)), 0);
     for (const x of band) if (x !== c) this.remove(x);
     delete pl.evil;
     this.become(c, 'Fusion Kyurem');
     this.setPower(c, sum);
-    this.say('Les six maléfiques fusionnent !', c.p);
+    this.say('Les maléfiques fusionnent !', c.p);
   }
   // Renfort, Embuscade et tout ce qui réagit à une carte jouée
   reactions(c, i) {

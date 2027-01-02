@@ -34,7 +34,7 @@ X('Flagadoss de Galar', 4, 5, 'Activation : Tire son venin : la carte adverse la
 X('Smogogo de Galar', 4, 6, 'Arrivé : Son gaz purifiant dissipe tous les bonus de PC des cartes adverses ici.',
   arr((g,c) => foes(g,c).forEach(x => { if (x.mod > 0) g.boost(x, -x.mod); })));
 X('Artikodin de Galar', 5, 7, 'Arrivé : Projette un double illusoire (sans texte, 5 PC) sur un autre lieu.',
-  arr((g,c) => { const x = g.summon(c.p, c.id, freeLane(g, c.p, c.lane), {power:5}); if (x) g.erase(x); }));
+  arr((g,c) => { const x = g.summon(c.p, c.tok || c.id, freeLane(g, c.p, c.lane), {power:5}); if (x) g.erase(x); }));
 X('Électhor de Galar', 4, 6, 'Déplaçable à chaque tour. Son coup de patte retire 2 PC à la carte adverse la plus faible du lieu d\'arrivée.',
   {move:99, moved:(g,c) => g.boost(weakest(g, foes(g,c)), -2)});
 X('Sulfura de Galar', 5, 6, 'Fin de tour : Son aura draine 1 PC à chaque carte adverse ici et il gagne autant.',

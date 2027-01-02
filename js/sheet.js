@@ -53,7 +53,7 @@ globalThis.SHEET={
 130:[3,4,"Arrivé : Ajoute dans votre main une carte aléatoire de coût 4 et une de coût 5."],
 131:[2,3,"Arrivé : Fixe à 6 le coût de la première carte du deck adverse jusqu'au tour suivant."],
 132:[2,4,"Lorsque vous la jouez, pose des Reflets Métamorph (2/0) aux autres emplacements. Se dévoile à la fin."],
-134:[2,3,"Activation : Octroie +1 Énergie pour le tour suivant."],
+134:[3,4,"Activation : Octroie +1 Énergie pour le tour suivant."],
 135:[3,4,"Fin de tour : Fonce vers un emplacement choisi au hasard si elle se trouve dans votre main."],
 136:[3,4,"Jouer une carte ici vous confère +1 Énergie pour le tour suivant."],
 139:[5,7,"Arrivé : Change vos autres cartes ici en cartes aléatoires de coût supérieur de 1."],

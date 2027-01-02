@@ -7,6 +7,8 @@ import csv, io, json, pathlib, re, sys, urllib.request, zipfile, xml.etree.Eleme
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CSV = 'https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/'
 NS = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
+# Coût et PC qui remplacent ceux du classeur (deux cartes au même effet doivent différer)
+ADJUST = {'Aquali': [3, 4]}
 ALIAS = {'Békipan':'Bekipan', 'Teraclope':'Téraclope', 'Tutétik':'Tutétékri', 'Cléopatra':'Cléopsytra',
          'Tauros de Paldea (Races Combative, Flamboyante, Aquatique)':'Tauros de Paldea',
          'Tauros de Paldea (Race Combative / Flamboyante / Aquatique)':'Tauros de Paldea'}
@@ -101,6 +103,8 @@ for r in cards:
         sid = ids_by_species_name[name]
         add(sid, name, sid, int(species[str(sid)]['generation_id']))
     sheet[by_name[name]] = [num(r[1]), num(r[2]), '' if r[3].startswith('Aucune capacité') else r[3]]
+    if name in ADJUST:
+        sheet[by_name[name]][:2] = ADJUST[name]
 
 places = []
 for r in find('emplacement')[1:]:
