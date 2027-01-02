@@ -47,6 +47,73 @@ FX.low = store.get('low', false);
 FX.gyro = store.get('gyro', true);
 let menu;
 
+// ---------- la famille d'une carte ----------
+// Tout ce qu'elle fait venir, devient ou installe : lu dans son texte, complété pour les noms collectifs.
+const tokensLike = re => Object.keys(PT.TOKENS).filter(n => re.test(n));
+const ARROWS = tokensLike(/^Flèche /), BOREAL = tokensLike(/^Sort Boréal/);
+const MORE_KIN = {'Arceus':tokensLike(/^Gemme /), 'Deoxys':tokensLike(/^Pierre de Deoxys/), 'Éthernatos':tokensLike(/^Rituel /), 'Escroco':tokensLike(/^Outil Escroco/),
+  'Cacturne':ARROWS, 'Archéduc de Hisui':ARROWS, 'Matoufeu':['Flèche Acide (Cacturne)'], 'Feunard d\'Alola':BOREAL, 'Clamiral':BOREAL, 'Dracolosse':['Sort Boréal (Omnipotence)'],
+  'Métamorph':['Reflet Métamorph'], 'Carmadura':['Charbambin'], 'Tarsal':['Bouclier de l\'Âme (Tarsal)'], 'Crapustule':['Fusion Kyurem'], 'Pondralugon':['Fusion Kyurem'],
+  'Ogerpon':['Bouclier de l\'Âme (Tarsal)', 'Flamme Funécire', 'Orbe de Qulbutoké', 'Sort Boréal (Omnipotence)']};
+let mentions;                                     // [nom, élément], du plus long au plus court
+function related(key) {
+  if (!mentions) {
+    const found = new Map(PT.LOCS.map(l => [l.name, {type:'place', key:l.name}]));
+    for (const c of Object.values(CARDS)) found.set(c.name, {type:'card', key:c.id});
+    for (const n of Object.keys(PT.TOKENS)) if (/^\p{Lu}/u.test(n)) found.set(n, {type:'token', key:n});
+    mentions = [...found].sort((a, b) => b[0].length - a[0].length);
+  }
+  const me = infoOf(key).name || key, at = [];
+  let text = textOf(abKey(key)).map(l => l.text).join(' ');
+  for (const [name, item] of mentions) {
+    if (!text.includes(name)) continue;
+    const re = new RegExp(`(?<![\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=s?(?![\\p{L}]))`, 'gu'), i = text.search(re);
+    if (i < 0) continue;
+    text = text.replace(re, m => ' '.repeat(m.length));        // « Plume Électhor » ne compte pas aussi pour « Électhor »
+    if (name !== me || item.type === 'token') at.push([i, item]);
+  }
+  const out = at.sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  for (const n of MORE_KIN[me] || []) if (!out.some(x => x.key === n)) out.push({type:'token', key:n});
+  const form = CARDS[key]?.form;
+  if (form) out.push({type:'form', key, form});
+  return out.filter(x => !(x.type === 'token' && x.key === key));
+}
+// une page de la fiche : l'image, le nom, le texte
+function kinPage(item) {
+  if (item.type === 'place') {
+    const l = PT.LOCS.find(x => x.name === item.key);
+    return `<div class="stage place-stage" style="background-image:${Scenes.scene(l.name)}"></div><h3>${esc(l.name)}</h3><div><span class="kintag">Emplacement · ${PT.KINDS[l.kind][1]}</span></div><p>${esc(l.text)}</p>`;
+  }
+  const d = infoOf(item.key), f = item.form, pid = f?.pid || d.pid || item.key, power = d.power + (f?.bonus || 0), [t1, t2] = colors(item.key);
+  const name = f ? `${d.name} · ${f.name}` : d.name;
+  return `<div class="stage card-art ${fullCls(item.key)}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em><div class="pic"><img src="${artOf(item.key, pid)}" data-pid="${pid}" alt="${esc(name)}" draggable="false"><s></s></div>
+    <b class="cost">${d.cost}</b><b class="pow ${power < 0 ? 'neg' : ''}">${power}</b></div><h3>${esc(name)}</h3><div>${typeTags(item.key)}</div>
+    ${f ? `<p><b>Forme :</b> ${esc(f.text)}</p>` : talentLines(item.key).join('') || '<p class="muted">Aucune capacité.</p>'}`;
+}
+// la carte d'abord, puis sa famille : les flèches posées sur les côtés de l'image font défiler
+function withKin(key, first) {
+  const kin = key ? related(key) : [];
+  if (!kin.length) return first;
+  const pages = [first, ...kin.map(kinPage)], arrow = (d, label, sign) => `<button class="kinarrow ${d < 0 ? 'prev' : 'next'}" data-kin="${d}" aria-label="${label}">${sign}</button>`;
+  return pages.map((html, i) => {
+    const bar = arrow(-1, 'Précédente', '‹') + arrow(1, 'Suivante', '›') + `<span class="kincount">${i + 1}/${pages.length}</span>`;
+    return `<div class="kinpage"${i ? ' hidden' : ''}>${html.replace(/(<div class="stage[^>]*>)/, '$1' + bar)}</div>`;
+  }).join('');
+}
+function turnKin(step) {
+  const pages = [...modal.querySelectorAll('.kinpage')], at = pages.findIndex(p => !p.hidden), to = (at + step + pages.length) % pages.length;
+  pages[at].hidden = true; pages[to].hidden = false;
+  pages[to].animate([{opacity:0, transform:`translateX(${step * 40}px)`}, {opacity:1, transform:'none'}], {duration:FX.ms(220), easing:'ease-out'});
+  FX.sound('pick'); FX.buzz(8);
+}
+// à l'appui long, la famille en miniature sous la carte
+function kinRow(key) {
+  const kin = related(key);
+  if (!kin.length) return '';
+  const mini = x => x.type === 'place' ? `<span class="kinplace">${esc(x.key)}</span>` : cardHTML(x.key, x.form ? {pid:x.form.pid, name:x.form.name, power:infoOf(x.key).power + x.form.bonus} : {});
+  return `<div class="kinrow"><b>→</b>${kin.slice(0, 6).map(mini).join('')}${kin.length > 6 ? `<em>+${kin.length - 6}</em>` : ''}</div>`;
+}
+
 // ---------- cartes ----------
 // Pleine illustration : un paysage du type remplit la carte, le Pokémon se détache devant.
 const look = id => store.get('looks', {})[id] || 0;       // variante choisie, carte par carte
@@ -139,12 +206,12 @@ function details(id, opts = {}) {
   const looks = !store.get('full', false) ? '' : `<div class="looks" role="group" aria-label="Variante de la carte">${Scenes.LOOKS.map((name, i) =>
     `<button class="${deco(id, i)}" data-look="${i}" data-card="${id}" aria-pressed="${i === look(id)}"><i></i>${name}</button>`).join('')}</div>`;
   sheet(`<div class="dh"><h2><span>#${String(id).padStart(4, '0')}</span>${esc(card.name || d.name)}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody"><div class="stage card-art ${fullCls(id)}${ownCls(id, pid)}${d.legend ? 'legend' : ''}" data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
+    <div class="dbody">${withKin(id, `<div class="stage card-art ${fullCls(id)}${ownCls(id, pid)}${d.legend ? 'legend' : ''}" data-mon="${id}" style="--h1:${t1};--h2:${t2};--art:url(${ART(pid)})"><em></em>
         <div class="pic"><img src="${artOf(id, pid)}" data-pid="${pid}" alt="${esc(card.name || d.name)}" draggable="false"><s></s></div>
         <b class="cost" title="Coût en Énergie">${d.cost}</b><b class="pow ${trend(pow, card.base ?? d.power)}" title="PC">${pow}</b></div>
       <h3>${esc(card.name || d.name)}</h3><div>${tags}</div>${looks}
       ${!$('#deckbar') ? '' : `<div class="picrow"><button class="btn" data-pic="${id}">${PT.Pics.get(id) ? 'Changer mon image' : 'Importer une image'}</button><button class="btn" data-unpic="${id}"${PT.Pics.get(id) ? '' : ' hidden'}>Retirer mon image</button>
-        <input type="file" id="picfile" data-for="${id}" accept="image/*" hidden></div>`}${lines.join('')}${opts.extra || ''}
+        <input type="file" id="picfile" data-for="${id}" accept="image/*" hidden></div>`}${lines.join('')}${opts.extra || ''}`)}
       <div class="row">${prev ? `<button class="btn" data-id="${prev}" aria-label="Carte précédente">←</button>` : ''}${opts.buttons || ''}${next ? `<button class="btn" data-id="${next}" aria-label="Carte suivante">→</button>` : ''}</div></div>`, 'drawer');
 }
 
@@ -1127,7 +1194,8 @@ function inspect(u, buttons) {
   const g = view, c = g.board(0).concat(g.board(1), g.s.players[0].hand).find(x => x.u === u);
   if (!c) return;
   if (c.tok || c.ab !== undefined || c.fl.hidden) return sheet(`<div class="dh"><h2>${esc(g.name(c))}</h2><button class="x" data-close aria-label="Fermer">${icon('cross')}</button></div>
-    <div class="dbody"><div>${tagsFor(g.typesOf(c))}</div><p><b>${g.value(c)} PC</b> · coût ${g.card(c).cost}</p>${cardText(g, c)}${breakdown(g, c)}${buttons ? `<div class="row">${buttons}</div>` : ''}</div>`, 'drawer');
+    <div class="dbody">${withKin(c.fl.hidden && c.p ? null : g.key(c) && (CARDS[g.key(c)] ? +g.key(c) : g.key(c)), `<div class="stage card-art" style="--h1:${colors(refOf(c))[0]};--h2:${colors(refOf(c))[1]};--art:url(${ART(g.card(c).pid || c.id)})"><em></em><div class="pic"><img src="${artOf(refOf(c), g.card(c).pid || c.id)}" alt="" draggable="false"><s></s></div><b class="cost">${g.card(c).cost}</b><b class="pow">${g.value(c)}</b></div>
+      <div>${tagsFor(g.typesOf(c))}</div>${cardText(g, c)}${breakdown(g, c)}`)}${buttons ? `<div class="row">${buttons}</div>` : ''}</div>`, 'drawer');
   const f = c.lane >= 0 ? g.formOf(c) : null;
   details(c.id, {card:{power:c.lane >= 0 ? g.power(c) : g.base(c) + c.mod, base:g.base(c), pid:c.mega?.pid || f?.pid, name:c.mega?.name},
     buttons, extra:breakdown(g, c) + (g.ability(c).peek && c.lane >= 0 && !c.p ? `<p>${esc(g.ability(c).peek(g, c))}</p>` : '') + (f ? `<p>Forme active : <b>${esc(f.name)}</b></p>` : '')});
@@ -1164,7 +1232,7 @@ function showPeek(target) {
     const power = !c ? base : c.lane >= 0 ? view.power(c) : base + c.mod;
     const art = c?.tok ? {pid:d.pid, name:d.name, base, cost:d.cost} : {pid:c?.mega?.pid || form?.pid, name:c?.mega?.name, base};
     const aug = c ? c.aug : target.dataset.aug;
-    html = cardHTML(id, {power, aug, cost:c ? view.cost(c) : CARDS[id].cost - ({cost1:1, cost2:2}[aug] || 0), ...art}) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
+    html = cardHTML(id, {power, aug, cost:c ? view.cost(c) : CARDS[id].cost - ({cost1:1, cost2:2}[aug] || 0), ...art}) + kinRow(id) + `<div class="peektext"><h3>${esc(c?.mega?.name || d.name)}</h3><div class="types">${tagsFor(d.types)}</div>
       ${c ? cardText(view, c) : talentLines(id).join('')}
       ${form ? `<p><b>Forme ${esc(form.name)}</b> active</p>` : d.form ? `<p><b>Forme :</b> ${esc(d.form.text)}</p>` : ''}
       ${augLine(aug)}${c ? breakdown(view, c) : base > d.power ? `<p class="good">+${base - d.power} PC d'entraînement</p>` : ''}</div>`;
@@ -1264,6 +1332,7 @@ document.addEventListener('click', e => {
   }
   if (t.id === 'mute' || d.go === 'mute') return toggleMute();
   if ('close' in d) return dismiss();
+  if (d.kin) return turnKin(+d.kin);
   if (d.look !== undefined) return setLook(+d.card, +d.look);
   if (d.pic !== undefined) return $('#picfile').click();
   if (d.unpic !== undefined) return PT.Pics.remove(+d.unpic).then(() => applyPic(+d.unpic), () => toast('Impossible de retirer l\'image.'));
