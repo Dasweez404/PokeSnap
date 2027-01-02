@@ -292,21 +292,26 @@ function cardNode(c) {
   return n;
 }
 // Met à jour le contenu d'une carte et renvoie ce qui a changé.
+// le rond rebondit quand sa valeur change
+const rebound = e => e.animate([{scale:1}, {scale:1.35, offset:.3}, {scale:.9, offset:.6}, {scale:1.08, offset:.8}, {scale:1}], {duration:FX.ms(440), easing:'ease-out'});
 function paint(n, g, c, {cls = '', mega = null, cost = null} = {}) {
   const d = g.card(c), form = c.lane >= 0 ? g.formOf(c) : null, m = c.mega || mega, pid = m?.pid || form?.pid || d.pid || c.id, ref = refOf(c);
   const power = c.lane >= 0 ? g.power(c) : g.base(c) + c.mod;
-  const before = n._ || {power, pid};
-  n._ = {power, pid};
+  const shown = cost ?? d.cost, before = n._ || {power, pid, cost:shown};
+  n._ = {power, pid, cost:shown};
   n.className = `card ${fullCls(ref)}${ownCls(ref, pid)}${cls}${d.legend ? ' legend' : ''}${c.tok ? ' token' : ''}${m ? ' mega' : ''}${c.fl.hidden ? ' veiled' : ''}`;
   const img = n.querySelector('img');
   const src = artOf(ref, pid);
   if (img.getAttribute('src') !== src) { img.src = src; n.style.setProperty('--art', `url(${ART(pid)})`); }
   img.dataset.pid = pid;
   img.loading = 'eager';
-  n.querySelector('.cost').textContent = cost ?? d.cost;
+  const k = n.querySelector('.cost');
+  k.textContent = shown;
+  if (shown !== before.cost) rebound(k);
   const p = n.querySelector('.pow');
   p.textContent = power;
   p.className = 'pow ' + trend(power, g.base(c));
+  if (power !== before.power) rebound(p);
   n.querySelector('span strong').textContent = m?.name || d.name;
   n.querySelector('span small').textContent = c.tok === 'ball' ? 'Fusion' : g.ability(c).name || (c.tok ? 'Invoqué' : '');
   if (downs.has(c.u) || (c.fl.hidden && c.p)) n.classList.add('facedown');
