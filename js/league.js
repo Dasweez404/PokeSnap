@@ -25,7 +25,7 @@ const REGIONS = [
   league('Kalos', 6, [652, 655, 658], 'violette lino cornelia amaro lem valeriane astera urup', 'malva narcisse thymeo dracena', 'dianthea'),
   league('Alola', 7, [724, 727, 730], 'lilie tili gladio guzma elsa-mina', 'margie kahili molene', 'euphorbe', ['ile', 'conseil', 'maitre']),
   league('Galar', 8, [812, 815, 818], 'percy donna kabu faiza alistair sally roy', 'nabil rosemary travis', 'tarak', ['arene', 'coupe', 'maitre']),
-  league('Paldea', 9, [908, 911, 914], 'era colza mashynn kombu okuba laim tully grusha', 'cayenn popi hassa', 'alisma'),
+  league('Paldea', 9, [911, 936, 937], 'era colza mashynn kombu okuba laim tully grusha', 'cayenn popi hassa', 'alisma'),
 ];
 const BY_NAME = Object.fromEntries(REGIONS.map(r => [r.name, r]));
 

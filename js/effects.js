@@ -86,7 +86,7 @@ gem(GEMS[4], {lets:(g,c,o,to) => o.p === c.p && o.id === id('Arceus') && to === 
 gem(GEMS[5], {arrive:(g,c) => { myArceus(g,c).forEach(x => g.cheapen(x, 1)); g.draw(c.p, 1); }});
 E('t:Nucléos', {});
 E('t:Archéomire', {keep:(g,c,o) => o === c});
-E('t:Khélocrok', {keep:(g,c,o) => o === c, ...aura((g,c,o) => o.p === c.p && o.lane === c.lane && (o.id === id('Zamazenta') || o.id === id('Torgamord')), 2)});
+E('t:Khélocrok', {keep:(g,c,o) => o === c, ...aura((g,c,o) => o.p === c.p && o.lane === c.lane && o.id === id('Zamazenta'), 2)});
 E('t:Sorbébé', end((g,c) => { g.addEnergy(c.p, 1); if (full(g, c.p, c.lane)) g.destroy(c); }));
 E('t:Vrombi', arr((g,c) => { const x = pick(g, mates(g,c)); if (x) { g.absorb(x, c); x.fl.free = g.s.turn + 1; } }));
 E('t:Flèche Acide (Cacturne)', arr((g,c) => g.defect(c)));

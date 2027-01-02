@@ -10,8 +10,6 @@ NS = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 ALIAS = {'Békipan':'Bekipan', 'Teraclope':'Téraclope', 'Tutétik':'Tutétékri', 'Cléopatra':'Cléopsytra',
          'Tauros de Paldea (Races Combative, Flamboyante, Aquatique)':'Tauros de Paldea',
          'Tauros de Paldea (Race Combative / Flamboyante / Aquatique)':'Tauros de Paldea'}
-# anciennes cartes que le classeur a remplacées par une autre
-DROP = {'Type:0', 'Cosmog', 'Cosmovum', 'Meltan', 'Wushours'}
 REGIONS = {'alola':("d'Alola", 7), 'galar':('de Galar', 8), 'hisui':('de Hisui', 8), 'paldea':('de Paldea', 9)}
 
 def book(path):
@@ -78,7 +76,7 @@ def add(pid, name, sid, gen):
     return pid
 
 # les formes régionales retenues par le classeur (et Kyurem Blanc)
-dex = [d for d in dex if d[1] not in DROP]
+dex = [d for d in dex if d[1] in wanted]     # rien qui ne soit pas dans le classeur
 by_name = {d[1]: d[0] for d in dex}
 regional = []
 for p in table('pokemon'):

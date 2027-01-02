@@ -4,7 +4,7 @@
 const {LOCS, Game} = PT;
 // dans l'ordre de la pioche (les quatre premières sont la main de départ)
 const MINE = [53, 107, 26, 162, 181, 199, 34, 210, 186, 15, 178, 119];
-const THEIRS = [166, 201, 225, 85, 119, 178, 237, 272, 226, 15, 162, 53];
+const THEIRS = [166, 201, 225, 85, 119, 178, 237, 272, 130, 15, 162, 53];
 const PLACES = ['Bourg Palette', 'Dojo de Safrania', 'Forge de Motorby'];
 
 function setup() {

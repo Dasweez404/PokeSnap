@@ -22,6 +22,11 @@ for (const c of Object.values(CARDS)) {
 for (const [name, text] of PLACE_SHEET) assert(PLACE_HOOKS[name] && text, name + ' : lieu sans règle');
 for (const [name] of TOKEN_SHEET) assert(TOKENS[name] && EFFECTS['t:' + name], name + ' : invocation sans règle');
 assert(!Object.values(CARDS).some(c => PT.textOf(c.id).some(l => /empoisonn|brûle|endor|fige/i.test(l.text))), 'plus aucun état');
+for (const n of ['MINE', 'THEIRS']) {
+  const ids = JSON.parse(require('fs').readFileSync(`${__dirname}/../js/coach.js`, 'utf8').match(new RegExp(`const ${n} = (\\[[^\\]]*\\])`))[1]);
+  assert(ids.every(id => CARDS[id]), 'partie guidée : carte absente');
+}
+for (const R of LeagueRules.REGIONS) assert(R.starters.every(id => CARDS[id]), R.name + ' : starter absent');
 for (let i = 0; i < 200; i++) assert.strictEqual(new Set(Bot.buildDeck(rnd)).size, DECK);
 for (const t of Object.values(Trainers.LIST)) {
   assert.strictEqual(t.team.length, t.names.length, `${t.name} : Pokémon inconnu dans ${t.names}`);
