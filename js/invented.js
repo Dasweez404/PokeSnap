@@ -1,8 +1,8 @@
-// Cartes sans effet dans le classeur : effets inventés pour le jeu, cohérents avec chaque Pokémon.
+// Cartes sans effet dans le classeur, et Pokémon qui n'y figurent pas : effets inventés pour le jeu, cohérents avec chaque Pokémon.
 // X(nom, coût, PC, texte, effet) ; quand le classeur donne un coût et des PC, ce sont les siens qui comptent.
 (() => {
 'use strict';
-const {E, me, hand, deck, top, mates, foes, b, self, pick, some, theirs, byU, dearest, strongest, weakest, freeLane, led, behind, alone, next,
+const {E, id, aura, allies, enemies, me, hand, deck, top, mates, foes, b, self, pick, some, theirs, byU, dearest, strongest, weakest, freeLane, led, behind, alone, next,
   onFoeHere, cont, arr, end, act, skill, goal} = FXLIB;
 const EXTRA = {};
 const X = (name, k, p, text, def) => { EXTRA[name] = [k, p, text]; E(name, def); };
@@ -105,6 +105,130 @@ X('Luxray', 3, 4, 'Arrivé : Son regard perce les murs : la carte la plus coûte
   arr((g,c) => g.boost(dearest(g, g.s.players[1 - c.p].hand), -3)));
 X('Bétochef', 6, 12, 'Arrivé : Abat ses piliers sur la carte adverse la plus forte ici, qui perd 3 PC.',
   arr((g,c) => g.boost(strongest(g, foes(g,c)), -3)));
+
+// ---- les Pokémon absents du classeur : ajoutés au jeu ----
+const evolve = (g, c, name) => { const born = g.s.turn; g.become(c, id(name)); c.fl.born = born; g.say(`Évolution : ${name} !`, c.p); };
+
+X('Parasect', 3, 4, 'Continu : Le champignon se nourrit : +2 PC par carte adverse ici qui a perdu des PC.',
+  cont((g,c) => 2 * foes(g,c).filter(x => x.mod < 0).length));
+X('Triopikeur', 3, 4, 'Arrivé : Creuse une galerie : envoie votre autre carte la plus faible ici vers un autre lieu et lui donne +4 PC.',
+  arr((g,c) => { const x = weakest(g, mates(g,c)); if (x && g.push(x)) g.boost(x, 4); }));
+X('Foretress', 3, 3, 'Arrivé : Sème des Picots : les deux prochaines cartes que l\'adversaire joue ici perdent 3 PC.',
+  onFoeHere((g,c,x) => { if ((c.fl.used || 0) < 2) { c.fl.used = (c.fl.used || 0) + 1; g.boost(x, -3); } }));
+X('Démanta', 2, 3, 'Continu : Plane avec ses Rémoraid : +2 PC par autre carte Eau que vous avez en jeu.',
+  cont((g,c) => 2 * allies(g,c).filter(x => g.typesOf(x).includes(11)).length));
+X('Hyporoi', 5, 7, 'Arrivé : Son tourbillon renvoie la carte adverse la plus faible ici dans la main de votre adversaire.',
+  arr((g,c) => { const x = weakest(g, foes(g,c)); if (x) g.bounce(x); }));
+X('Tutankafer', 4, 5, 'Continu : Momification : vos cartes détruites sur ce lieu reviennent dans votre main.',
+  {onLoss:(g,c,x,how,lane) => { const pl = me(g,c); if (how === 'destroy' && x.p === c.p && lane === c.lane && !x.tok && pl.det.includes(x) && pl.hand.length < PT.HAND_MAX) { pl.det = pl.det.filter(y => y !== x); g.hold(x, c.p); } }});
+X('Moyade', 3, 2, 'Passif : Corps Maudit : s\'il est détruit, efface le texte de toutes les cartes adverses de ce lieu.',
+  {destroyed:(g,c,i) => g.side(1 - c.p, i).forEach(x => g.erase(x))});
+X('Reshiram', 6, 8, 'Arrivé : Sa Flamme Bleue retire 2 PC à toutes les cartes adverses en jeu.',
+  arr((g,c) => b(g, enemies(g,c), -2)));
+X('Séracrawl', 6, 11, 'Fin de tour : Son corps de glace lui rend ses PC perdus, puis il gagne +1 PC.',
+  end((g,c) => { g.heal(c); self(g,c,1); }));
+X('Concombaffe', 3, 4, 'Riposte : La première fois qu\'il perd des PC, il expulse ses organes : la carte adverse la plus forte ici perd le double.',
+  {hurt:(g,c) => g.boost(strongest(g, foes(g,c)), 2 * Math.min(0, c.mod))});
+X('Dodoala', 2, 7, 'Continu : Dort debout : -5 PC tant qu\'il n\'a pas au moins 2 alliés ici.',
+  cont((g,c) => mates(g,c).length >= 2 ? 0 : -5));
+X('Denticrisse', 3, 3, 'Arrivé : Ses dents psychiques croquent, en fin de tour, la carte adverse la moins chère ici (coût 2 ou moins).',
+  {after:(g,c) => { const x = g.cheapest(foes(g,c)); if (x && g.cost(x) <= 2) g.destroy(x); }});
+X('Draïeul', 5, 7, 'Arrivé : Transmet sa sagesse : les cartes Dragon de votre main et de votre deck coûtent 2 de moins.',
+  arr((g,c) => hand(g,c).concat(deck(g,c)).forEach(x => { if (g.typesOf(x).includes(16)) g.cheapen(x, 2); })));
+X('Ékaïser', 6, 11, 'Continu : Ses écailles font bouclier : les PC de vos cartes ici ne peuvent pas être réduits.',
+  {shield:() => true});
+X('Cancrelove', 3, 4, 'Riposte : La première fois que l\'adversaire joue une carte ici, il file sur un autre lieu et gagne +4 PC.',
+  onFoeHere((g,c) => { if (!c.fl.used) { c.fl.used = 1; if (g.push(c)) self(g,c,4); } }));
+X('Ama-Ama', 5, 8, 'Continu : Tour de briques : ne peut être ni déplacé ni détruit, +2 PC par autre carte de votre côté ici.',
+  {anchor:1, self:(g,c) => 2 * mates(g,c).length});
+X('Nigosier', 2, 3, 'Riposte : La première fois qu\'il perd des PC, il recrache sa proie : la carte adverse la plus faible ici perd 4 PC.',
+  {hurt:(g,c) => g.boost(weakest(g, foes(g,c)), -4)});
+X('Wattapik', 2, 2, 'Continu : Champ Électrifié : vos autres cartes Électrik ici gagnent +2 PC.',
+  aura((g,c,o) => o.p === c.p && o.lane === c.lane && o !== c && g.typesOf(o).includes(13), 2));
+X('Hydragla', 4, 5, 'Arrivé : Prognathe : gagne +5 PC en fin de tour si l\'adversaire n\'a joué aucune carte ici.',
+  {after:(g,c) => { if (!theirs(g,c).some(q => q.lane === c.lane)) self(g,c,5); }});
+X('Nigirigon', 2, 2, 'Arrivé : Fait l\'appât : votre prochaine carte Eau jouée gagne +5 PC.',
+  {arrive:(g,c) => g.prepare(c.p, {then:g.key(c)}), next:(g,x) => { if (g.typesOf(x).includes(11)) g.boost(x, 5); }});
+X('Lestombaile', 3, 5, 'Arrivé : Largue un caillou : pose un Rocher Brut du côté adverse de ce lieu.',
+  arr((g,c) => g.summon(1 - c.p, 'Rocher Brut', c.lane)));
+X('Ferdeter', 4, 4, 'Continu : Chaque perte de PC qu\'il devrait subir le renforce d\'autant.',
+  {factor:(g,c,x,n) => x === c && n < 0 ? -n : n});
+X('Craparoi', 3, 4, 'Riposte : La première fois qu\'il perd des PC, sa Carapace Courroux lui donne +7 PC.',
+  {hurt:(g,c) => self(g,c,7)});
+X('Rongrigou', 4, 4, 'Arrivé : Gobe la carte la moins chère de votre main (défaussée) : +3 PC par point de son Coût.',
+  arr((g,c) => { const x = g.cheapest(hand(g,c)); if (x) { const n = 3 * g.cost(x); if (g.discard(x)) self(g,c,n); } }));
+X('Blancoton', 3, 3, 'Activation : Aigrettes : rend leurs PC perdus à toutes vos cartes en jeu et gagne +2 PC.',
+  act((g,c) => { allies(g,c).forEach(x => g.heal(x)); self(g,c,2); }));
+X('Torgamord', 4, 6, 'Arrivé : Croque la carte adverse la plus chère ici, qui perd 1 PC par point de son Coût.',
+  arr((g,c) => { const x = dearest(g, foes(g,c)); if (x) g.boost(x, -g.cost(x)); }));
+X('Fulgudog', 3, 3, 'Déplaçable à chaque tour. Chaque course donne +1 Énergie au tour suivant.',
+  {move:99, moved:(g,c) => g.addEnergy(c.p, 1)});
+X('Monthracite', 5, 7, 'Arrivé : Déverse son charbon : les cartes Feu de votre main gagnent +4 PC.',
+  arr((g,c) => b(g, hand(g,c).filter(x => g.typesOf(x).includes(10)), 4)));
+X('Pomdrapi', 3, 4, 'Arrivé : Son acide ronge les renforts : les cartes adverses ici aux PC augmentés perdent 4 PC.',
+  arr((g,c) => b(g, foes(g,c).filter(x => x.mod > 0), -4)));
+X('Dratatin', 3, 3, 'Fin de tour : Suinte son nectar : +1 PC à votre carte la plus faible en jeu.',
+  end((g,c) => g.boost(weakest(g, [c, ...allies(g,c).filter(x => x !== c)]), 1)));
+X('Angoliath', 5, 8, 'Arrivé : Agrippe avec ses cheveux une carte adverse d\'un autre lieu, la tire ici et lui retire 3 PC.',
+  arr((g,c) => { const x = pick(g, enemies(g,c).filter(y => y.lane !== c.lane)); if (x && g.move(x, c.lane)) g.boost(x, -3); }));
+X('Charmilly', 2, 2, 'Continu : Mille parfums : +1 PC par type différent parmi vos autres cartes en jeu.',
+  cont((g,c) => new Set(allies(g,c).filter(x => x !== c).flatMap(x => g.typesOf(x))).size));
+X('Beldeneige', 3, 3, 'Continu : Sa tête de glace annule la première perte de PC ; une fois brisée, il gagne +4 PC.',
+  cont((g,c) => c.fl.busted ? 4 : 0));
+X('Zarude', 5, 7, 'Arrivé : Liane de la jungle : +3 PC à vos autres cartes Plante ou Ténèbres en jeu.',
+  arr((g,c) => b(g, allies(g,c).filter(x => x !== c && g.typesOf(x).some(t => t === 12 || t === 17)), 3)));
+X('Regieleki', 4, 4, 'Arrivé : Transistor : +1 Énergie au tour suivant et +3 PC par autre carte Électrik que vous avez en jeu.',
+  arr((g,c) => { g.addEnergy(c.p, 1); self(g,c, 3 * allies(g,c).filter(x => x !== c && g.typesOf(x).includes(13)).length); }));
+X('Sylveroy', 6, 9, 'Arrivé : Le roi appelle sa monture : Blizzeval ou Spectreval rejoint votre main et coûte 3 de moins.',
+  arr((g,c) => g.give(c.p, id(pick(g, ['Blizzeval','Spectreval'])), {less:3})));
+X('Fragroin', 3, 4, 'Arrivé : Odeur tenace : les cartes que l\'adversaire joue ici au prochain tour perdent 4 PC.',
+  onFoeHere((g,c,x) => { if (g.s.turn === c.fl.born + 1) g.boost(x, -4); }));
+X('Gambex', 3, 3, 'Arrivé : Première Impression : +5 PC s\'il n\'a aucun allié sur ce lieu.',
+  arr((g,c) => { if (alone(g,c)) self(g,c,5); }));
+X('Pohmarmotte', 3, 3, 'Activation : Second Souffle : ramène ici votre dernière carte détruite, mais perd 2 PC.',
+  act((g,c) => { const pl = me(g,c), x = top(pl.det.filter(y => !y.tok)); if (x && c.lane >= 0 && !g.full(c.p, c.lane)) { pl.det = pl.det.filter(y => y !== x); g.summon(c.p, x, c.lane); self(g,c,-2); } }));
+X('Famignol', 3, 2, 'Arrivé : La famille s\'installe : une copie sans texte apparaît sur chacun des autres lieux.',
+  arr((g,c) => [0,1,2].filter(i => i !== c.lane).forEach(i => g.summon(c.p, c.tok || c.id, i, {ab:0}))));
+X('Briochien', 3, 5, 'Fin de tour : Sa bonne odeur de pain chaud donne +2 PC à la carte la moins chère de votre main.',
+  end((g,c) => g.boost(g.cheapest(hand(g,c)), 2)));
+X('Arboliva', 4, 5, 'Fin de tour : Arrose d\'huile parfumée : +1 PC à vos autres cartes ici.',
+  end((g,c) => b(g, mates(g,c), 1)));
+X('Ampibidou', 4, 6, 'Riposte : La première fois qu\'il perd des PC, il se charge : +3 Énergie au tour suivant.',
+  {hurt:(g,c) => g.addEnergy(c.p, 3)});
+X('Dogrino', 4, 5, 'Continu : Chien de garde : vos cartes de coût 2 ou moins ici gagnent +3 PC.',
+  aura((g,c,o) => o.p === c.p && o.lane === c.lane && o !== c && g.cost(o) <= 2, 3));
+X('Tag-Tag', 3, 3, 'Arrivé : Gribouillage : copie le texte de la dernière carte jouée par l\'adversaire et l\'active.',
+  arr((g,c) => { const q = top([...g.s.before, ...theirs(g,c)].filter(r => r.p !== c.p)), x = q && byU(g, q.u); if (x && !g.ability(x).copycat) { g.copyText(c, x); g.arrive(c); } }));
+X('Virevorreur', 3, 4, 'Déplaçable une fois. En roulant, laisse des ronces : -2 PC aux cartes adverses du lieu quitté.',
+  {move:1, moved:(g,c,from) => b(g, g.side(1 - c.p, from), -2)});
+X('Terracruel', 4, 5, 'Arrivé : Son mycélium efface le texte des cartes adverses Continu de ce lieu.',
+  arr((g,c) => foes(g,c).filter(x => g.kind(x, 'T')).forEach(x => g.erase(x))));
+X('Scovilain', 3, 4, 'Arrivé : Deux têtes : +3 PC à une carte alliée ici et -3 PC à une carte adverse ici.',
+  arr((g,c) => { g.boost(pick(g, mates(g,c)), 3); g.boost(pick(g, foes(g,c)), -3); }));
+X('Bérasca', 4, 4, 'Activation : Seconde chance : remet en main votre dernière carte détruite, qui coûte 2 de moins.',
+  act((g,c) => { const pl = me(g,c), x = top(pl.det.filter(y => !y.tok)); if (x && pl.hand.length < PT.HAND_MAX) { pl.det = pl.det.filter(y => y !== x); g.hold(x, c.p); g.cheapen(x, 2); } }));
+X('Triopikeau', 2, 3, 'Arrivé : Trois têtes surgissent : sur chaque lieu, une carte adverse au hasard perd 1 PC.',
+  arr((g,c) => [0,1,2].forEach(i => g.boost(pick(g, g.side(1 - c.p, i)), -1))));
+X('Floréclat', 4, 5, 'Riposte : La première fois qu\'il perd des PC, ses débris toxiques retirent 3 PC à chaque carte adverse ici.',
+  {hurt:(g,c) => b(g, foes(g,c), -3)});
+X('Balbalèze', 5, 7, 'Objectif : Avoir 3 autres cartes de votre côté ici -> Son lard le rend colossal : +8 PC.',
+  goal((g,c) => mates(g,c).length >= 3, (g,c) => self(g,c,8)));
+X('Deusolourdo', 3, 3, 'Fin de partie : Gagne +2 PC par carte dans votre main.',
+  {final:(g,c) => self(g,c, 2 * hand(g,c).length)});
+X('Théffroyable', 3, 3, 'Arrivé : Sirote 3 PC à la carte adverse la plus forte ici et les sert à votre carte la plus faible ici.',
+  arr((g,c) => { const x = strongest(g, foes(g,c)); if (!x) return; const n = -(g.boost(x, -3) || 0); g.boost(weakest(g, [c, ...mates(g,c)]), n); }));
+X('Pomdorochi', 5, 7, 'Continu : Sept têtes de pomme : +2 PC par autre carte Plante ou Dragon que vous avez en jeu.',
+  cont((g,c) => 2 * allies(g,c).filter(x => x !== c && g.typesOf(x).some(t => t === 12 || t === 16)).length));
+X('Cosmog', 1, 0, 'Passif : Après deux tours en jeu, évolue en Cosmovum.',
+  {turn:(g,c) => { if (g.s.turn - c.fl.born >= 2) evolve(g, c, 'Cosmovum'); }});
+X('Cosmovum', 3, 1, 'Passif : Au tour suivant, évolue en Solgaleo si vous menez ici, sinon en Lunala.',
+  {turn:(g,c) => { if (g.s.turn > c.fl.born) evolve(g, c, led(g,c) ? 'Solgaleo' : 'Lunala'); }});
+X('Type:0', 3, 3, 'Passif : Quand une autre de vos cartes est détruite, brise son casque et devient Silvallié.',
+  {onLoss:(g,c,x,how) => { if (how === 'destroy' && x.p === c.p && c.lane >= 0) evolve(g, c, 'Silvallié'); }});
+X('Meltan', 1, 2, 'Objectif : Avoir 2 autres cartes de coût 1 en jeu -> Les Meltan fusionnent : devient Melmetal.',
+  goal((g,c) => allies(g,c).filter(x => x !== c && g.cost(x) === 1).length >= 2, (g,c) => evolve(g, c, 'Melmetal')));
+X('Wushours', 2, 3, 'Fin de tour : À partir du tour 4, si vous menez ici, termine son entraînement et devient Shifours.',
+  end((g,c) => { if (g.s.turn >= 4 && led(g,c)) evolve(g, c, 'Shifours'); }));
 
 globalThis.EXTRA = EXTRA;
 })();

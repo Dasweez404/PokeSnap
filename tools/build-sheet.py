@@ -55,7 +55,9 @@ find = lambda word: next(v for k, v in sheets.items() if k.lower().startswith(wo
 cards = [r for r in find('carte')[1:] if r and r[0]]
 # l'onglet « Réserve » liste les formes sans effet dans le classeur : leurs effets sont ceux du jeu
 reserve = [ALIAS.get(r[0], r[0]) for r in find('réserve')[1:] if r and r[0]]
-wanted = {ALIAS.get(r[0], r[0]) for r in cards} | set(reserve)
+# les Pokémon absents du classeur que le jeu ajoute (js/invented.js)
+invented = re.findall(r"^X\('((?:[^'\\]|\\.)*)'", (ROOT / 'js' / 'invented.js').read_text(encoding='utf-8'), re.M)
+wanted = {ALIAS.get(r[0], r[0]) for r in cards} | set(reserve) | {n.replace("\\'", "'") for n in invented}
 
 species = {r['id']: r for r in table('pokemon_species')}
 names = {r['pokemon_species_id']: r['name'] for r in table('pokemon_species_names') if r['local_language_id'] == '5'}

@@ -27,9 +27,9 @@ const ROSTER = {
       'Blanche|Championne Normal|Normal|n|whitney|Écrémeuh,Mélodelfe,Grodoudou,Leuphorie',
       'Mortimer|Champion Spectre|Spectre|n|morty|Ectoplasma,Magirêve,Branette,Noctunoir',
       'Chuck|Champion Combat|Combat|n|chuck|Tartard,Courrousinge,Mackogneur,Tygnon',
-      'Jasmine|Championne Acier|Acier|n|jasmine|Steelix,Magnézone,Airmure',
+      'Jasmine|Championne Acier|Acier|n|jasmine|Steelix,Magnézone,Airmure,Foretress',
       'Frédo|Champion Glace|Glace|n|pryce|Mammochon,Lamantine,Crustabri,Kaimorse',
-      'Sandra|Championne Dragon|Dragon|n|clair|Dracolosse,Léviator,Ptéra',
+      'Sandra|Championne Dragon|Dragon|n|clair|Hyporoi,Dracolosse,Léviator,Ptéra',
     ],
     Hoenn:[
       'Roxanne|Championne Roche|Roche|f|roxanne|Tarinorme,Grolem,Vacilys,Bastiodon',
@@ -39,7 +39,7 @@ const ROSTER = {
       'Norman|Champion Normal|Normal|n|norman|Monaflèmit,Spinda,Tauros,Berserkatt',
       'Alizée|Championne Vol|Vol|n|winona|Altaria,Airmure,Bekipan,Tropius',
       'Lévy et Tatia|Champions Psy|Psy|n|liza+tate|Solaroc,Séléroc,Xatu,Kaorine',
-      'Juan|Champion Eau|Eau|n|juan|Milobellus,Kaimorse,Barbicha,Lovdisc',
+      'Juan|Champion Eau|Eau|n|juan|Milobellus,Kaimorse,Barbicha,Hyporoi,Lovdisc',
     ],
     Sinnoh:[
       'Pierrick|Champion Roche|Roche|f|roark|Charkos,Steelix,Grolem,Simularbre',
@@ -68,26 +68,26 @@ const ROSTER = {
       'Lem|Champion Électrik|Électrik|n|clemont|Iguolta,Dedenne,Magnézone',
       'Valériane|Championne Fée|Fée|n|valerie|Nymphali,Mysdibule,Cocotine,Florges',
       'Astera|Championne Psy|Psy|n|olympia|Mistigrix,Roigada,Cryptéro',
-      'Urup|Champion Glace|Glace|n|wulfric|Blizzaroi,Hexagel',
+      'Urup|Champion Glace|Glace|n|wulfric|Séracrawl,Blizzaroi,Hexagel',
     ],
     Galar:[
-      'Percy|Champion Plante|Plante|f|milo|Gorythmic',
-      'Donna|Championne Eau|Eau|n|nessa|Hastacuda,Léviator',
-      'Kabu|Champion Feu|Feu|n|kabu|Scolocendre,Feunard,Arcanin',
+      'Percy|Champion Plante|Plante|f|milo|Pomdrapi,Blancoton,Dratatin,Gorythmic',
+      'Donna|Championne Eau|Eau|n|nessa|Torgamord,Hastacuda,Nigosier,Léviator',
+      'Kabu|Champion Feu|Feu|n|kabu|Scolocendre,Feunard,Arcanin,Monthracite',
       'Faïza|Championne Combat|Combat|n|bea|Mackogneur,Brutalibré,Krakos,Palarticho',
       'Alistair|Champion Spectre|Spectre|n|allister|Ectoplasma,Polthégeist,Tutétékri,Mimiqui',
-      'Sally|Championne Fée|Fée|n|opal|Farfaduvet,Mysdibule,Togekiss',
+      'Sally|Championne Fée|Fée|n|opal|Charmilly,Farfaduvet,Mysdibule,Togekiss',
       'Roy|Champion Dragon|Dragon|n|raihan|Pondralugon,Dunaconda,Libégon,Muplodocus',
     ],
     Paldea:[
-      'Éra|Championne Insecte|Insecte|f|katy|Filentrappe,Ursaking',
-      'Colza|Champion Plante|Plante|n|brassius|Simularbre,Fragilady',
-      'Mashynn|Championne Électrik|Électrik|n|iono|Magirêve,Luxray',
-      'Kombu|Champion Eau|Eau|n|kofu|Délestin,Crabominable',
-      'Okuba|Champion Normal|Normal|n|larry|Étouraptor',
+      'Éra|Championne Insecte|Insecte|f|katy|Filentrappe,Gambex,Ursaking',
+      'Colza|Champion Plante|Plante|n|brassius|Arboliva,Simularbre,Fragilady',
+      'Mashynn|Championne Électrik|Électrik|n|iono|Magirêve,Ampibidou,Luxray',
+      'Kombu|Champion Eau|Eau|n|kofu|Délestin,Triopikeau,Crabominable',
+      'Okuba|Champion Normal|Normal|n|larry|Étouraptor,Dodoala,Deusolourdo',
       'Laïm|Championne Spectre|Spectre|n|ryme|Salarsen,Mimiqui,Tomberro,Branette',
       'Tully|Championne Psy|Psy|n|tulip|Farigiraf,Gardevoir,Florges,Cléopsytra',
-      'Grusha|Champion Glace|Glace|n|grusha|Altaria,Hexagel',
+      'Grusha|Champion Glace|Glace|n|grusha|Balbalèze,Altaria,Hexagel,Beldeneige',
     ],
   },
   conseil:{
@@ -113,7 +113,7 @@ const ROSTER = {
       'Lucio|Conseil 4 Psy|Psy|e|lucian|Gallame,Alakazam,Archéodong',
     ],
     Unys:[
-      'Anis|Conseil 4 Spectre|Spectre|e|shauntal|Lugulabre,Golemastoc',
+      'Anis|Conseil 4 Spectre|Spectre|e|shauntal|Lugulabre,Tutankafer,Moyade,Golemastoc',
       'Pieris|Conseil 4 Ténèbres|Ténèbres|e|grimsley|Scalpereur,Crocorible,Léopardus',
       'Percila|Conseil 4 Psy|Psy|e|caitlin|Symbios,Sidérella,Mushana',
       'Kunz|Conseil 4 Combat|Combat|e|marshal|Shaofouine,Judokrak,Bétochef',
@@ -132,7 +132,7 @@ const ROSTER = {
     Paldea:[
       'Cayenn|Conseil 4 Sol|Sol|e|rika|Terraiste,Barbicha,Camérupt,Donphan',
       'Popi|Conseil 4 Acier|Acier|e|poppy|Forgelina,Pachyradjah,Corvaillus,Archéodong',
-      'Hassa|Conseil 4 Dragon|Dragon|e|hassel|Glaivodo,Bruyverne',
+      'Hassa|Conseil 4 Dragon|Dragon|e|hassel|Glaivodo,Bruyverne,Dratatin',
     ],
   },
   maitre:{
@@ -140,7 +140,7 @@ const ROSTER = {
       'Blue|Maître|Normal|e|blue|Roucarnage,Alakazam,Rhinastoc,Tortank,Arcanin,Noadkoko',
       'Red|Maître légendaire|Normal|e|red|Dracaufeu,Raichu,Florizarre,Tortank,Ronflex,Lokhlass',
     ],
-    Johto:['Peter|Maître|Dragon|e|lance|Dracolosse,Léviator,Ptéra,Dracaufeu'],
+    Johto:['Peter|Maître|Dragon|e|lance|Dracolosse,Léviator,Ptéra,Dracaufeu,Hyporoi'],
     Hoenn:[
       'Pierre Rochard|Maître|Acier|e|steven|Métalosse,Airmure,Armaldo,Vacilys,Galeking',
       'Marc|Maître|Eau|e|wallace|Milobellus,Wailord,Ludicolo,Léviator',
@@ -153,7 +153,7 @@ const ROSTER = {
     Kalos:['Dianthéa|Maîtresse|Fée|e|diantha|Gardevoir,Brutalibré,Rexillius,Dragmara,Banshitrouye,Muplodocus'],
     Alola:['Euphorbe|Professeur et Maître|Roche|e|kukui|Lougaroc,Feunard,Magnézone,Félinferno'],
     Galar:['Tarak|Maître invaincu|Dragon|e|leon|Dracaufeu,Lanssorien,Exagide,M. Glaquette'],
-    Paldea:['Alisma|Maîtresse en chef|Roche|e|geeta|Scalpereur,Cléopsytra,Chevroum'],
+    Paldea:['Alisma|Maîtresse en chef|Roche|e|geeta|Floréclat,Scalpereur,Cléopsytra,Chevroum'],
   },
   rival:{
     Johto:['Silver|Rival|Ténèbres|n|silver|Aligatueur,Dimoret,Nostenfer,Magnézone,Ectoplasma'],
@@ -178,8 +178,8 @@ const ROSTER = {
       'Travis|Rival|Fée|n|bede|Sorcilence,Gardevoir,Galopa',
     ],
     Paldea:[
-      'Menzi|Rivale|Plante|n|nemona-s|Miascarade,Lougaroc',
-      'Pepper|Compagnon de route|Ténèbres|n|arven-s|Gigansel,Crustabri',
+      'Menzi|Rivale|Plante|n|nemona-s|Miascarade,Lougaroc,Pohmarmotte',
+      'Pepper|Compagnon de route|Ténèbres|n|arven-s|Dogrino,Scovilain,Terracruel',
     ],
   },
   allie:{
@@ -190,12 +190,12 @@ const ROSTER = {
     ],
     Kalos:['Serena|Amie et voisine|Feu|f|serena|Goupelin,Nymphali,Pandarbare'],
     Alola:['Lilie|Alliée|Fée|f|lillie|Mélodelfe,Lunala,Solgaleo'],
-    Galar:['Sonya|Chercheuse|Électrik|f|sonia|Morpeko,Salarsen'],
+    Galar:['Sonya|Chercheuse|Électrik|f|sonia|Fulgudog,Morpeko,Salarsen'],
     Paldea:['Pania|Alliée|Normal|f|penny|Noctali,Pyroli,Voltali,Aquali,Givrali,Nymphali'],
   },
   ennemi:{
     Kanto:[
-      'Giovanni|Chef de la Team Rocket|Sol|e|giovanni|Rhinastoc,Persian,Nidoqueen,Nidoking,Mewtwo',
+      'Giovanni|Chef de la Team Rocket|Sol|e|giovanni|Rhinastoc,Persian,Nidoqueen,Nidoking,Triopikeur,Mewtwo',
       'Jessie et James|Team Rocket|Poison|f|jessiejames-gen1|Arbok,Smogogo,Qulbutoké',
     ],
     Hoenn:[
@@ -204,7 +204,7 @@ const ROSTER = {
     ],
     Sinnoh:['Hélio|Chef de la Team Galaxie|Ténèbres|e|cyrus|Corboss,Dimoret,Nostenfer,Léviator'],
     Unys:[
-      'N|Roi de la Team Plasma|Acier|e|n|Zoroark,Zekrom,Cliticlic',
+      'N|Roi de la Team Plasma|Acier|e|n|Zoroark,Zekrom,Reshiram,Cliticlic',
       'Ghetis|Team Plasma|Ténèbres|e|ghetsis|Trioxhydre,Cryptéro,Baggaïd,Golemastoc',
     ],
     Kalos:['Lysandre|Chef de la Team Flare|Feu|e|lysandre|Yveltal,Léviator,Némélios,Corboss'],

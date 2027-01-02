@@ -38,7 +38,7 @@ serveur arbitre, donc un joueur qui fouille dans son navigateur peut voir la mai
 
 Les cartes, leurs coûts, leurs PC et leurs effets viennent du classeur ; `tools/build-sheet.py` en tire `js/sheet.js`.
 
-- **Effet** : ceux du classeur sont codés dans `js/cards.js` ; les cartes que le classeur laisse sans effet reçoivent le leur dans `js/invented.js`.
+- **Effet** : ceux du classeur sont codés dans `js/cards.js` ; les cartes que le classeur laisse sans effet, et les Pokémon qui n'y figurent pas, reçoivent le leur dans `js/invented.js`.
 - **Lieux** : leurs règles sont dans `js/places.js`.
 - **Méga-Évolution** : une par partie.
 

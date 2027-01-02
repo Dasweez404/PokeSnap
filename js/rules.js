@@ -54,7 +54,7 @@ const sections = text => text.split(HEAD).map(s => s.trim()).filter(Boolean).map
   return {key, when:WORDS[key][0], hint:'', text:m ? m[2][0].toUpperCase() + m[2].slice(1) : s};
 });
 // ceux qui relancent d'autres cartes ne sont pas relancés à leur tour
-const COPYCATS = new Set(['Dialga','Queulorior','Zoroark','Tokopiyon','Miascarade','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Boumata','Morphéo','Pêchaminus','Meloetta']);
+const COPYCATS = new Set(['Dialga','Tag-Tag','Queulorior','Zoroark','Tokopiyon','Miascarade','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Boumata','Morphéo','Pêchaminus','Meloetta']);
 const TEXT = {};
 const custom = (key, name, text) => {
   const def = EFFECTS[name] || {};

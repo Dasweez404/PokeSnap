@@ -78,6 +78,21 @@ const turn = (g, plans = [{}, {}]) => g.endTurn(plans, [0, 1]);
   g = open(); const s1 = on(g, 'Séracrawl de Hisui'), m = on(g, 'Latios'); g.boost(m, 5); g.boost(m, -5); assert.strictEqual(m.mod, 0, 'Séracrawl de Hisui fige les PC');
 }
 
+// les Pokémon ajoutés hors classeur
+{
+  const name = c => g.name(c), next = () => turn(g);
+  let g = open(); const cos = play(g, 'Cosmog'); next(); next(); assert.strictEqual(name(cos), 'Cosmovum', 'Cosmog évolue');
+  next(); assert(['Solgaleo', 'Lunala'].includes(name(cos)), 'Cosmovum évolue');
+  g = open(); const z = on(g, 'Type:0'); g.destroy(on(g, 'Latios')); assert.strictEqual(name(z), 'Silvallié', 'Type:0 brise son casque');
+  g = open(); on(g, 'Meltan'); on(g, 'Meltan', 1); play(g, 'Meltan', 2); assert(g.board(0).some(x => name(x) === 'Melmetal'), 'les Meltan fusionnent');
+  g = open(); on(g, 'Tutankafer'); const dead = on(g, 'Latios'); g.destroy(dead); assert(g.s.players[0].hand.includes(dead) && !g.s.players[0].det.includes(dead), 'Tutankafer momifie');
+  g = open(); const f = on(g, 'Ferdeter'), was = g.power(f); g.boost(f, -3); assert.strictEqual(g.power(f), was + 3, 'Ferdeter se renforce');
+  g = open(); const k = on(g, 'Ékaïser'), ally = on(g, 'Latios'); g.boost(ally, -3); assert.strictEqual(ally.mod, 0, 'Ékaïser protège');
+  g = open(); play(g, 'Famignol'); assert.strictEqual(g.board(0).length, 3, 'Famignol en famille');
+  g = open(); play(g, 'Sylveroy'); assert(['Blizzeval', 'Spectreval'].includes(g.name(g.s.players[0].hand.at(-1))), 'Sylveroy appelle sa monture');
+  g = open(); const c = on(g, 'Craparoi'), before = g.power(c); g.boost(c, -1); g.boost(c, -1); assert.strictEqual(g.power(c), before + 5, 'Craparoi s\'emporte une fois');
+}
+
 // les PC montent et descendent sans détruire ; la destruction est un effet à part
 {
   const g = open(), c = on(g, 'Latios');
