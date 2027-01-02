@@ -55,15 +55,50 @@ function augs(count, ok, rand) {
   }
   return out;
 }
+// Les combos : des cartes qui se répondent, repérées dans le texte de leur effet.
+const COMBOS = {
+  destruction:['Destruction', /détrui|destruction/i],
+  defausse:['Défausse', /défauss/i],
+  mouvement:['Mouvement', /déplac|autre lieu|autre emplacement|décale/i],
+  affaiblir:['Affaiblir', /adverses?[^.]*(-\d+ PC|perd(ent)? \d+ PC)|-\d+ PC[^.]*adverse/i],
+  main:['Main renforcée', /(en|votre) main/i],
+  invocation:['Invocations', /apparaître|invoque|copie|Horde/i],
+  deck:['Pioche', /votre deck|pioche/i]
+};
+const fitsCombo = (c, k) => !!COMBOS[k] && PT.textOf(c.id).some(l => COMBOS[k][1].test(l.text));
+// en draft, seule la génération de la région est proposée
+const local = R => Object.values(CARDS).filter(c => c.gen === R.gen);
+// la combo la mieux fournie dans la région, parmi celles de la carte
+const comboOf = (R, c) => Object.keys(COMBOS).filter(k => fitsCombo(c, k))
+  .map(k => [k, local(R).filter(x => fitsCombo(x, k)).length]).sort((a, b) => b[1] - a[1])[0]?.[0];
 function draftOffers(run, rand) {
   const R = BY_NAME[run.region], owned = new Set(run.deck.map(e => e.id)), cost = CURVE[run.deck.length - 1], out = [];
-  const add = list => { const free = list.filter(c => !owned.has(c.id) && !out.includes(c.id)); if (free.length) out.push(fromRegion(R, free, rand).id); };
-  if (run.deck.length === 1) add(pool(R).filter(c => c.cost <= 3 && c.megas.length));
-  for (let k = 0; out.length < 3 && k < 20; k++) add(pool(R).filter(c => c.cost === cost));
-  return shuffled(out.map(id => ({id})), rand);
+  const free = test => local(R).filter(c => !owned.has(c.id) && !out.some(o => o.id === c.id) && test(c));
+  // une carte qui convient, au coût prévu sinon au plus près
+  const add = (test, tag, spread = [0, 1, -1]) => {
+    if (out.length >= 3) return;
+    for (const d of spread) {
+      const list = free(c => c.cost === cost + d && test(c));
+      if (list.length) return out.push({id:pickOne(list, rand).id, tag});
+    }
+  };
+  const combo = k => add(c => fitsCombo(c, k), COMBOS[k][0], [0, 1, -1, 2, -2]);
+  if (run.deck.length === 1) add(c => c.megas.length && (!run.theme || fitsCombo(c, run.theme)), 'Méga', [0, 1, -1]);
+  if (run.theme) {
+    // deux cartes pour la combo, la troisième ouvre une seconde piste
+    combo(run.theme); combo(run.theme);
+    const other = Object.keys(COMBOS).filter(k => k !== run.theme)
+      .map(k => [k, run.deck.filter(e => fitsCombo(CARDS[e.id], k)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (other) combo(other);
+    const type = CARDS[run.deck[0].id].types[0];
+    add(c => c.types.includes(type), 'Type ' + TYPES[type][0]);
+  } else for (const k of shuffled(Object.keys(COMBOS), rand)) combo(k);       // trois pistes différentes
+  for (let d = 0; out.length < 3 && d < 8; d++) add(() => true, '', [d, -d]);
+  return shuffled(out, rand);
 }
 function newDraft(name, starter, rand = Math.random) {
   const run = {region:name, mode:'draft', stage:0, lives:LIVES, deck:[{id:starter, lv:0}], reward:null, match:null, over:null};
+  run.theme = comboOf(BY_NAME[name], CARDS[starter]);
   run.draft = {offers:draftOffers(run, rand)};
   run.perks = perkOffers(rand);
   return run;
@@ -74,7 +109,8 @@ const choosePerk = (run, key) => { if (PT.PERKS[key] && !run.perk) { run.perk = 
 function draftPick(run, i, rand = Math.random) {
   const pick = run.draft?.offers[i];
   if (!pick) return;
-  run.deck.push({...pick, lv:0});
+  run.deck.push({id:pick.id, lv:0});
+  run.theme ||= comboOf(BY_NAME[run.region], CARDS[pick.id]);
   run.draft = run.deck.length < START ? {offers:draftOffers(run, rand)} : null;
 }
 const canEnchant = (run, key) => PT.AUGS[key] ? run.deck.filter(e => e.aug !== key && PT.AUGS[key].ok(CARDS[e.id])) : [];
@@ -107,15 +143,17 @@ function offers(run, rand = Math.random) {
   const R = BY_NAME[run.region], beaten = Trainers.get(R.road[run.stage - 1].id), t = run.stage / R.road.length;
   const [lo, hi] = t < .2 ? [3, 4] : t < .45 ? [3, 5] : [4, 6];
   const owned = new Set(run.deck.map(e => e.id)), out = [];
-  const add = list => { const free = list.filter(c => !owned.has(c.id) && !out.includes(c.id)); if (free.length) out.push(fromRegion(R, free, rand).id); };
-  const range = pool(R).filter(c => c.cost >= lo && c.cost <= hi);
+  const draft = run.mode === 'draft', known = draft ? local(R) : pool(R);
+  const add = list => { const free = list.filter(c => (!draft || c.gen === R.gen) && !owned.has(c.id) && !out.includes(c.id)); if (free.length) out.push(fromRegion(R, free, rand).id); };
+  const range = known.filter(c => c.cost >= lo && c.cost <= hi);
   add(beaten.team.map(id => CARDS[id]).filter(c => c.cost <= hi));
-  if (run.stage === Math.ceil(R.badges / 2) || run.stage === R.badges) add(pool(R).filter(c => c.legend));    // un légendaire aux grands moments
+  if (run.stage === Math.ceil(R.badges / 2) || run.stage === R.badges) add(known.filter(c => c.legend));    // un légendaire aux grands moments
   const count = {};
   for (const e of run.deck) for (const type of CARDS[e.id].types) count[type] = (count[type] || 0) + 1;
   const main = +Object.keys(count).sort((a, b) => count[b] - count[a])[0];
-  add(range.filter(c => c.types.includes(main)));
+  add(range.filter(c => draft && run.theme ? fitsCombo(c, run.theme) : c.types.includes(main)));
   for (let k = 0; out.length < 3 && k < 20; k++) add(range);
+  for (let k = 0; out.length < 3 && k < 20; k++) add(known);
   return out.slice(0, 3);
 }
 // fin d'un duel : 0 gagné, 1 perdu, -1 nul (à rejouer)
@@ -142,7 +180,7 @@ const capture = (run, id, out) => {
 };
 const train = (run, id) => { const e = run.deck.find(x => x.id === id); e.lv = Math.min(TRAIN_MAX, e.lv + TRAIN); run.reward = null; };
 
-PT.LeagueRules = {REGIONS, BY_NAME, KINDS, LIVES, TRAIN, TRAIN_MAX, newRun, stageOf, tier, foeDeck, offers, settle, capture, train, newDraft, draftPick, enchant, canEnchant, choosePerk, perkOffers, CURVE, START};
+PT.LeagueRules = {REGIONS, BY_NAME, KINDS, LIVES, TRAIN, TRAIN_MAX, newRun, stageOf, tier, foeDeck, offers, settle, capture, train, newDraft, draftPick, enchant, canEnchant, choosePerk, perkOffers, CURVE, START, COMBOS, fitsCombo};
 
 // ---------- écrans ----------
 PT.League = ui => {
@@ -267,7 +305,7 @@ PT.League = ui => {
   function begin(R) {
     show(`${back('regions', 'Les Ligues')}<h2>Ligue de ${R.name}</h2>${badges(R, 0)}
       <div class="seg">${[['classic', 'Classique'], ['draft', 'Draft']].map(([k, l]) => `<button class="${style === k ? 'on' : ''}" data-lg="style" data-style="${k}">${l}</button>`).join('')}</div>
-      <p class="muted">${style === 'draft' ? `${R.road.length} duels. Choisis d'abord un avantage pour toute l'aventure, puis ${START} cartes, une sur trois. Tes ${12 - START} premières victoires en ajoutent une chacune ; ensuite tu remplaces une carte, ou tu en améliores une.`
+      <p class="muted">${style === 'draft' ? `${R.road.length} duels. Choisis d'abord un avantage pour toute l'aventure, puis ${START} cartes, une sur trois, toutes de la génération de la région et choisies pour se répondre. Tes ${12 - START} premières victoires en ajoutent une chacune ; ensuite tu remplaces une carte, ou tu en améliores une.`
         : `${R.road.length} duels. Tu pars avec un partenaire et onze Pokémon modestes. Chaque victoire : capture un Pokémon, ou entraîne l'un des tiens.`}</p>
       <h3>Choisis ton partenaire</h3>
       ${R.starters.map(id => offer(id, 'starter', 'Partir avec lui')).join('')}`);
@@ -282,9 +320,9 @@ PT.League = ui => {
   function draft(run, R, fresh = true) {
     const offers = run.draft.offers, n = run.deck.length;
     if (fresh) chosen = null;
-    show(`${head()}<div class="lg-head"><h2>Draft · ${n}/${START - 1}</h2><span class="muted">Coût ${CURVE[n - 1]}</span></div>
+    show(`${head()}<div class="lg-head"><h2>Draft · ${n}/${START - 1}</h2><span class="muted">Coût ${CURVE[n - 1]}${run.theme ? ` · Combo : ${COMBOS[run.theme][0]}` : ''}</span></div>
       ${perkLine(run)}<div class="dbar"><i style="width:${(n - 1) / (START - 1) * 100}%"></i></div>
-      <div class="picks3">${offers.map((o, i) => `<div class="pick3">${owned(o, `data-lg="look" data-i="${i}"`)}</div>`).join('')}</div>
+      <div class="picks3">${offers.map((o, i) => `<div class="pick3">${owned(o, `data-lg="look" data-i="${i}"`)}${o.tag ? `<small class="combotag">${esc(o.tag)}</small>` : ''}</div>`).join('')}</div>
       <div class="pickinfo"><p class="muted">Touche une carte pour la lire.</p></div>
       <h3>Ton deck <small>${n}/${START}, puis ${12 - START} à gagner</small></h3><div class="dstrip">${run.deck.map(e => owned(e)).join('')}${'<i></i>'.repeat(START - n) + '<i class="later">＋</i>'.repeat(12 - START)}</div>`);
     if (fresh) dealCards();
