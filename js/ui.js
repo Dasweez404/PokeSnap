@@ -178,7 +178,7 @@ function persist(more = {}) {
 }
 function saved() {
   const sv = store.get('save', null), st = sv?.state;
-  const sound = sv?.v === 1 && st?.lanes?.length === 3 && st.players?.length === 2 &&
+  const sound = sv?.v === 1 && st?.plays && st.lanes?.length === 3 && st.players?.length === 2 &&
     [...st.players.flatMap(p => [p.deck, p.hand, p.det, p.disc]), ...st.lanes.flatMap(l => l.cards)].every(a => Array.isArray(a) && a.every(c => c.tok ? PT.TOKENS[c.tok] : CARDS[c.id]));
   return sound ? sv : null;
 }
@@ -500,6 +500,7 @@ function start() {
 // remet la table telle qu'on l'avait laissée
 function restore(sv) {
   foe = Trainers.get(sv.foe);
+  if (!sv.state.plays) throw new Error('partie d\'avant la mise à jour');
   game = new Game(sv.state);
   enterTable();
   const inHand = new Set(game.s.players[0].hand.map(c => c.u));
