@@ -316,8 +316,8 @@ header{background:var(--red)}header:after{display:none}
   transform:perspective(700px) rotateX(calc(var(--py) * -9deg)) rotateY(calc(var(--px) * 11deg));
   transition:translate .2s var(--ease),rotate .2s var(--ease),scale .2s var(--ease),transform .12s,filter .2s}
 .card>em,.stage>em{position:absolute;left:12%;width:76%;top:21%;aspect-ratio:1;border-radius:50%;pointer-events:none;font-style:normal}
-.card>em:before,.stage>em:before{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(135deg,var(--h1) 50%,var(--h2) 50%);opacity:.26}
-.card>em:after,.stage>em:after{content:"";position:absolute;inset:-7%;border-radius:50%;border:1.5px solid var(--h1);outline:1px solid #ffffff14;outline-offset:-20%}
+.card>em:before,.stage>em:before{content:"";position:absolute;inset:0;border-radius:50%;background:linear-gradient(135deg,var(--h1) 50%,var(--h2) 50%);opacity:.62}
+.card>em:after,.stage>em:after{content:"";position:absolute;inset:-7%;border-radius:50%;border:2px solid var(--h1);border-color:var(--h1) var(--h2) var(--h2) var(--h1);outline:1px solid #ffffff14;outline-offset:-20%}
 .card:after{content:"";position:absolute;inset:3cqw;border:1px solid #ffffff24;border-radius:7px;pointer-events:none;z-index:1}
 .card:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;mix-blend-mode:color-dodge;opacity:.14;transition:opacity .3s;
   background:radial-gradient(circle at calc(50% + var(--px) * 50%) calc(40% + var(--py) * 50%),#fff9 0,transparent 45%),
