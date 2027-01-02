@@ -47,6 +47,7 @@ Les cartes, leurs coûts, leurs PC et leurs effets viennent du classeur ; `tools
 | Fichier | Rôle |
 | --- | --- |
 | `js/cards.js`, `js/invented.js` | effets des cartes |
+| `js/swaps.js` | échanges de coût, PC et effet entre deux Pokémon |
 | `js/talents.js` | déclencheurs et invocations communes |
 | `js/rules.js` | assemble cartes, lieux et invocations |
 | `js/engine.js` | déroulement d'une partie |

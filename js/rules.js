@@ -51,14 +51,14 @@ const HEAD = /(?=(?:Arrivée?|Continu|Fin de tour|Fin de partie|Début de tour|D
 const sections = text => text.split(HEAD).map(s => s.trim()).filter(Boolean).map(s => {
   const m = /^(Arrivée?|Continu|Fin de tour|Fin de partie|Début de tour|Début de partie|Objectif|Activation|Compétence) : (.*)$/s.exec(s);
   const key = m ? Object.keys(WORDS).find(k => WORDS[k].includes(m[1])) : 'N';
-  return {key, when:WORDS[key][0], hint:'', text:m ? m[2][0].toUpperCase() + m[2].slice(1) : s};
+  return {key, when:WORDS[key][0], hint:'', text:m ? m[2][0].toUpperCase() + m[2].slice(1) : s.replace(/^Passif : /, '')};
 });
 // ceux qui relancent d'autres cartes ne sont pas relancés à leur tour
 const COPYCATS = new Set(['Dialga','Tag-Tag','Queulorior','Zoroark','Tokopiyon','Miascarade','Paume-de-Fer','Kaorine','Tarpaud','Branette','Simularbre','Boumata','Morphéo','Pêchaminus','Meloetta']);
 const TEXT = {};
-const custom = (key, name, text) => {
+const custom = (key, name, text, shown) => {
   const def = EFFECTS[name] || {};
-  const lines = TEXT[key] = sections(def.text || text);
+  const lines = TEXT[key] = sections(shown || def.text || text);
   const list = lines.map(l => ({when:l.key}));
   if (def.destroyed) list.push({when:'D'});
   if (def.discarded) list.push({when:'X'});
@@ -67,11 +67,15 @@ const custom = (key, name, text) => {
 
 // ---- Construction des cartes ----
 const CARDS = {};
+const IDS = Object.fromEntries(DEX.map(d => [d[1], d[0]]));
+const SWAPPED = Object.fromEntries(SWAPS.flatMap(([a, b]) => [[a, b], [b, a]]));
 for (const [id, name, types, , gen, legend] of DEX) {
+  // `src` : le Pokémon dont la carte reprend le coût, les PC et l'effet (js/swaps.js)
+  const src = SWAPPED[name] || name, sid = IDS[src];
   // le classeur d'abord ; sans effet chez lui, c'est js/invented.js qui le donne
-  const row = SHEET[id] || EXTRA[name];
-  const [cost, power] = row, text = row[2] || EXTRA[name]?.[2] || '';
-  const ab = A[id] = text || EFFECTS[name]?.text ? custom(id, name, text) : {name:'', list:[]};
+  const row = SHEET[sid] || EXTRA[src];
+  const [cost, power] = row, text = row[2] || EXTRA[src]?.[2] || '';
+  const ab = A[id] = text || EFFECTS[src]?.text ? custom(id, src, text, SWAP_TEXT[name]) : {name:'', list:[]};
   const growth = ab.end ? 1.5 : ab.played ? 1 : 0;
   CARDS[id] = {id, name, types, cost, power, key:id, gen, legend, form:null, growth,
     megas:MEGAS.filter(m => m[0] === id).map(m => ({pid:m[1], name:m[2]}))};

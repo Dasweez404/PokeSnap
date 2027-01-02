@@ -52,7 +52,7 @@ let menu;
 const tokensLike = re => Object.keys(PT.TOKENS).filter(n => re.test(n));
 const ARROWS = tokensLike(/^Flèche /), BOREAL = tokensLike(/^Sort Boréal/);
 const MORE_KIN = {'Arceus':tokensLike(/^Gemme /), 'Deoxys':tokensLike(/^Pierre de Deoxys/), 'Éthernatos':tokensLike(/^Rituel /), 'Étouraptor':tokensLike(/^Outil Escroco/),
-  'Cacturne':ARROWS, 'Archéduc de Hisui':ARROWS, 'Chevroum':['Flèche Acide (Cacturne)'], 'Feunard d\'Alola':BOREAL, 'Clamiral':BOREAL, 'Dracolosse':['Sort Boréal (Omnipotence)'],
+  'Cacturne':ARROWS, 'Archéduc de Hisui':ARROWS, 'Lançargot':['Flèche Acide (Cacturne)'], 'Feunard d\'Alola':BOREAL, 'Clamiral':BOREAL, 'Dracolosse':['Sort Boréal (Omnipotence)'],
   'Métamorph':['Reflet Métamorph'], 'Carmadura':['Charbambin'], 'Granbull':['Bouclier de l\'Âme (Tarsal)'], 'Crapustule':['Fusion Kyurem'], 'Pondralugon':['Fusion Kyurem'],
   'Ogerpon':['Bouclier de l\'Âme (Tarsal)', 'Flamme Funécire', 'Orbe de Qulbutoké', 'Sort Boréal (Omnipotence)']};
 let mentions;                                     // [nom, élément], du plus long au plus court

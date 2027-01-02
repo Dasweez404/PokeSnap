@@ -1,6 +1,6 @@
 // node tests/test.js [nombre de parties]
 const assert = require('assert');
-for (const f of ['data', 'sheet', 'talents', 'effects', 'cards', 'invented', 'places', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
+for (const f of ['data', 'sheet', 'talents', 'effects', 'cards', 'invented', 'swaps', 'places', 'rules', 'engine', 'bot', 'trainers', 'league', 'daily']) require(`../js/${f}.js`);
 const {CARDS, LOCS, TOKENS, Game, Bot, LeagueRules} = PT;
 const DECK = 12;
 let seed = 7;
@@ -14,7 +14,7 @@ assert.strictEqual(LOCS.length, PLACE_SHEET.length);
 for (const c of Object.values(CARDS)) {
   assert(c.cost >= 0 && c.cost <= 8 && Number.isInteger(c.power), c.name);
   assert(!/undefined|NaN/.test(JSON.stringify(PT.textOf(c.id))), c.name);
-  const row = SHEET[c.id];
+  const other = SWAPS.find(s => s.includes(c.name)), src = other ? other.find(n => n !== c.name) : c.name, row = SHEET[byName(src)];
   if (!row) continue;
   assert(c.cost === row[0] && c.power === row[1], c.name + ' : coût et PC du classeur');
   if (row[2]) assert(EFFECTS[c.name] && PT.textOf(c.id).length, c.name + ' : effet manquant');
@@ -47,8 +47,8 @@ const hold = (g, name, p = 0) => g.hold(g.make(typeof name === 'string' && TOKEN
 const play = (g, name, lane = 0, p = 0) => { const c = hold(g, name, p); g.s.players[p].energy = 30; assert(g.playCard(p, c.u, lane), name); return c; };
 const turn = (g, plans = [{}, {}]) => g.endTurn(plans, [0, 1]);
 {
-  let g = open(); const a = on(g, 'Lucario'), m = on(g, 'Magnézone');
-  assert.strictEqual(g.total(0, 0), 2 * (g.power(a) + g.power(m)), 'Magnézone double le lieu');
+  let g = open(); const a = on(g, 'Lucario'), m = on(g, 'Métalosse');
+  assert.strictEqual(g.total(0, 0), 2 * (g.power(a) + g.power(m)), 'Métalosse double le lieu');
   g = open(); on(g, 'Lucario'); const ally = on(g, 'Latios', 1); assert.strictEqual(g.power(ally), g.base(ally) + 1, 'Lucario : +1 aux autres');
   g = open(); on(g, 'Rafflesia'); assert.strictEqual(g.power(on(g, 'Latios', 2)), CARDS[byName('Latios')].power - 1, 'Rafflesia : -1');
   g = open(); play(g, 'Regirock'); assert.strictEqual(g.s.players[1].deck.filter(c => c.tok === 'Rocher Brut').length, 2, 'Rochers chez l\'adversaire');
@@ -91,6 +91,13 @@ const turn = (g, plans = [{}, {}]) => g.endTurn(plans, [0, 1]);
   g = open(); play(g, 'Famignol'); assert.strictEqual(g.board(0).length, 3, 'Famignol en famille');
   g = open(); play(g, 'Sylveroy'); assert(['Blizzeval', 'Spectreval'].includes(g.name(g.s.players[0].hand.at(-1))), 'Sylveroy appelle sa monture');
   g = open(); const c = on(g, 'Craparoi'), before = g.power(c); g.boost(c, -1); g.boost(c, -1); assert.strictEqual(g.power(c), before + 5, 'Craparoi s\'emporte une fois');
+}
+
+// échanges d'effets : la carte prend le coût, les PC et l'effet de l'autre
+{
+  const C = n => CARDS[byName(n)];
+  assert.deepStrictEqual([C('Magnézone').cost, C('Magnézone').power], [6, 8], 'Magnézone prend les valeurs de Métalosse');
+  const g = open(); play(g, 'Magnézone'); assert(g.board(0).filter(x => x.tok === 'Magnéti').length > 0, 'Magnézone appelle ses Magnéti');
 }
 
 // les PC montent et descendent sans détruire ; la destruction est un effet à part
